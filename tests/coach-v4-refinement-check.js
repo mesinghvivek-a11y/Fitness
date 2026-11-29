@@ -1,0 +1,12 @@
+const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
+const state={profile:{coachCalendar:{}},logs:{},syncMeta:{userId:'u'},activeDate:'2026-12-01'};let saves=0;
+const c={state,authUser:{id:'u'},scheduleSave:()=>saves++,safe:String,sheetHead:String,setSheetContent:()=>{},closeModal:()=>{},render:()=>{},toast:()=>{},shiftDate:(d,n)=>new Date(Date.parse(d)+n*86400000).toISOString().slice(0,10)};
+vm.createContext(c);vm.runInContext(fs.readFileSync(require.resolve('../coach.js'),'utf8'),c);
+const plan={activatedAt:'p',preferences:{adult:true},week:Array.from({length:7},(_,i)=>({name:'Day '+i,exercises:i===6?[]:[{name:'A'},{name:'B'}]}))};
+assert.equal(c.coachCalendarImport(plan,'2026-12-01').added,7);assert.equal(c.coachDateStatus('2026-12-01'),'planned');assert.equal(c.coachDateStatus('2026-12-07'),'rest');
+state.logs['2026-12-02']={workout_history:[{status:'completed'}]};assert.equal(c.coachDateStatus('2026-12-02'),'completed');
+state.logs['2026-12-03']={workout_log:{exercises:[{}]}};assert.equal(c.coachDateStatus('2026-12-03'),'loaded');state.logs['2026-12-03'].workout_log.start_ms=1;assert.equal(c.coachDateStatus('2026-12-03'),'active');
+const protectedRecord=state.profile.coachCalendar['2026-12-02'];const revised=JSON.parse(JSON.stringify(plan));revised.week[0].name='New';const r=c.coachCalendarImport(revised,'2026-12-01',true);assert.equal(r.replaced,5);assert.equal(r.skipped,2);assert.equal(state.profile.coachCalendar['2026-12-02'],protectedRecord);
+c.coachMoveOpen('2026-12-01');assert.throws(()=>c.coachMoveSave('2026-12-02'));assert.throws(()=>c.coachMoveSave('2026-02-30'));c.coachMoveSave('2026-12-10');assert.equal(state.profile.coachCalendar['2026-12-10'].day.name,'New');assert.ok(!state.profile.coachCalendar['2026-12-01']);assert.equal(state.activeDate,'2026-12-10');
+c.coachMoveOpen('2026-12-10');c.authUser={id:'other'};assert.throws(()=>c.coachMoveSave('2026-12-11'));c.authUser={id:'u'};assert.throws(()=>c.coachMoveOpen('2026-12-02'));
+assert.equal(c.coachReorder(revised,0,0,-1),false);assert.equal(c.coachReorder(revised,0,0,1),true);assert.equal(revised.week[0].exercises[0].name,'B');assert.equal(plan.week[0].exercises[0].name,'A');assert.throws(()=>c.coachReorder({...revised,block:{baseline:{}}},0,0,1));console.log('v4.3: status, replacement, protected logs, moves, account checks, reorder passed');

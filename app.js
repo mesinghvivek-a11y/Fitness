@@ -620,7 +620,7 @@ function renderDates() {
     }
     host.innerHTML=items.join('');dateStripKey=key;dateStripCentered='';
   }
-  host.querySelectorAll('.date-pill').forEach(btn=>{const on=btn.dataset.date===active;btn.classList.toggle('active',on);if(on)btn.setAttribute('aria-current','date');else btn.removeAttribute('aria-current');});
+  host.querySelectorAll('.date-pill').forEach(btn=>{const status=state.selectedDomain==='workout'?coachDateStatus(btn.dataset.date):'';if(status)btn.dataset.workoutStatus=status;else delete btn.dataset.workoutStatus;btn.setAttribute('aria-label',`${btn.dataset.date}${status?' · '+status:''}`);const on=btn.dataset.date===active;btn.classList.toggle('active',on);if(on)btn.setAttribute('aria-current','date');else btn.removeAttribute('aria-current');});
   if(dateStripCentered!==active&&host.clientWidth>0){   // skipped while the strip is hidden (Dashboard tab); done once it shows
     const pill=host.querySelector('.date-pill.active');
     if(pill){
