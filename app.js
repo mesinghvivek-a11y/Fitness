@@ -652,7 +652,8 @@ function renderDiet(log,totals) {
     </article>`).join('');
     return `<section class="meal-section"><div class="meal-head"><div class="meal-title"><span class="meal-symbol">${icon(meal.icon)}</span>${meal.label}</div><div class="meal-side"><span class="meal-meta">${kcal?fmt(kcal)+' kcal':''}</span><button class="meal-add" data-action="open-food" data-meal="${meal.key}" aria-label="Add to ${meal.label}">${icon('plus')}</button></div></div>${rows?`<div class="meal-items">${rows}</div>`:''}</section>`;
   }).join('');
-  return `<div class="day-summary"><div><strong>${fmt(totals.calories)}</strong><span>kcal</span></div><div><strong>${fmt(totals.protein,1)}</strong><span>protein g</span></div><div><strong>${fmt(totals.carbs,1)}</strong><span>carbs g</span></div><div><strong>${fmt(totals.fat,1)}</strong><span>fat g</span></div><div><strong>${fmt(totals.fiber,1)}</strong><span>fiber g</span></div></div>${meals}`;
+  const target=targetsFor(state.activeDate), goal=target.calorieTarget+(target.eatBack?totals.burned:0);
+  return `<section class="diet-overview"><div class="diet-energy"><div><div class="eyebrow">Calories logged</div><strong>${fmt(totals.calories)} <small>kcal</small></strong><span>of ${fmt(goal)} kcal target</span></div><div class="diet-meter" style="--p:${pct(totals.calories,goal)}" role="img" aria-label="${fmt(goal>0?totals.calories/goal*100:0)}% of calorie target"><b>${fmt(goal>0?totals.calories/goal*100:0)}%</b></div></div><div class="diet-macros">${[['Protein',totals.protein],['Carbs',totals.carbs],['Fat',totals.fat],['Fibre',totals.fiber]].map(([label,value])=>`<div><span>${label}</span><strong>${fmt(value,1)}<small> g</small></strong></div>`).join('')}</div></section>${meals}`;
 }
 function renderWorkout(log,totals) {
   const workout=log.workout_log;
@@ -699,7 +700,7 @@ function renderWater(log,totals) {
   const rows=visible.map(item=>`<div class="water-log-row"><div class="water-log-icon">${icon('droplet')}</div><div class="water-log-info"><strong>${fmt(item.amount_ml)} ml</strong><span>${timeLabel(item.timestamp)}</span></div><div class="water-entry-actions"><button class="mini-icon" data-action="edit-water" data-id="${safe(item.entry_id||item.timestamp)}" aria-label="Edit water entry">${icon('pencil')}</button><button class="mini-icon" data-action="delete-water" data-id="${safe(item.entry_id||item.timestamp)}" aria-label="Delete water entry">${icon('trash')}</button></div></div>`).join('');
   return `<section class="water-card"><div class="water-ring" style="--p:${percentage}" role="img" aria-label="${percentage}% of your water goal"><div class="water-ring-inner"><strong>${fmt(totals.water)}</strong><span>of ${fmt(goal)} ml</span></div></div><div class="water-sub">${percentage>=100?'Goal reached':`${fmt(Math.max(0,goal-totals.water))} ml to go`}</div>
     <div class="water-quick"><button data-action="add-water" data-amount="250">${icon('droplet')} 250 ml</button><button data-action="add-water" data-amount="500">${icon('cup')} 500 ml</button><button class="custom" data-action="add-water" data-amount="custom">${icon('plus')} Custom</button></div></section>
-    <div class="section-title-row"><h3>Today</h3>${sorted.length>4?`<button class="muted-link" data-action="toggle-water-log">${expandedWaterLog?'Show less':`Show all ${sorted.length}`}</button>`:''}</div>
+    <div class="section-title-row"><h3>Water log</h3>${sorted.length>4?`<button class="muted-link" data-action="toggle-water-log">${expandedWaterLog?'Show less':`Show all ${sorted.length}`}</button>`:''}</div>
     <div class="water-log-list">${rows||'<div class="empty-state">No water logged yet.</div>'}</div>`;
 }
 function periodDates() {
@@ -763,7 +764,7 @@ function renderWorkoutHeatmap(entries) {
 function renderAnalytics() {
   const periods=`<div class="period-toggle" role="tablist" aria-label="Dashboard range">${[['daily','Daily'],['weekly','Weekly'],['monthly','Monthly']].map(([key,label])=>`<button class="${analyticsPeriod===key?'active':''}" data-action="set-period" data-value="${key}">${label}</button>`).join('')}</div>`;
   const content=state.selectedDomain==='diet'?renderDietAnalytics():state.selectedDomain==='workout'?renderWorkoutAnalytics():renderWaterAnalytics();
-  return `${renderDashboardTargets()}<div class="period-bar">${periods}<div class="period-range"><button class="period-arrow" data-action="previous-period" aria-label="Previous ${analyticsPeriod} range">${icon('chevron-left')}</button><div class="period-range-copy"><strong>${safe(periodLabel())}</strong></div><button class="period-arrow" data-action="next-period" aria-label="Next ${analyticsPeriod} range">${icon('chevron-right')}</button></div></div>${content}`;
+  return `<div class="period-bar">${periods}<div class="period-range"><button class="period-arrow" data-action="previous-period" aria-label="Previous ${analyticsPeriod} range">${icon('chevron-left')}</button><div class="period-range-copy"><strong>${safe(periodLabel())}</strong></div><button class="period-arrow" data-action="next-period" aria-label="Next ${analyticsPeriod} range">${icon('chevron-right')}</button></div></div>${renderDashboardTargets()}<div class="analytics-heading"><h3>Insights</h3><small>Swipe to explore</small></div><div class="analytics-deck" tabindex="0" aria-label="Analytics cards, scroll horizontally">${content}</div>`;
 }
 function renderDietAnalytics() {
   const periods=logsForPeriod();const calGoal=periodGoal('calorieTarget',periods),protGoal=periodGoal('proteinTarget',periods);const eatBackAny=periods.some(x=>targetsFor(x.date).eatBack); const totals=periods.reduce((s,x)=>({calories:s.calories+x.totals.calories,protein:s.protein+x.totals.protein,carbs:s.carbs+x.totals.carbs,fat:s.fat+x.totals.fat,fiber:s.fiber+x.totals.fiber,burned:s.burned+x.totals.burned}),{calories:0,protein:0,carbs:0,fat:0,fiber:0,burned:0});
@@ -811,7 +812,7 @@ function renderWorkoutAnalytics() {
   const volumeTrend=chartBuckets(entries,x=>x.log?workoutSessions(x.log).reduce((a,s)=>a+(s.exercises||[]).reduce((v,ex)=>v+ex.sets.reduce((st,set)=>st+(set.completed?n(set.weight)*n(set.reps):0),0),0),0):0,0);
   const lineValues=Object.entries(exercisePeaks).slice(-8); const maxPeak=Math.max(1,...lineValues.map(x=>x[1]));
   let line='';
-  if(lineValues.length){const coords=lineValues.map((x,i)=>`${10+i*(180/Math.max(1,lineValues.length-1))},${105-(x[1]/maxPeak*80)}`).join(' ');line=`<svg viewBox="0 0 200 120" width="100%" height="130" role="img" aria-label="Highest completed weight by exercise"><path d="M10 105 H190" stroke="var(--grid)" stroke-width="1" fill="none"/><polyline points="${coords}" fill="none" stroke="var(--chart-line)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>${lineValues.map((x,i)=>`<circle cx="${10+i*(180/Math.max(1,lineValues.length-1))}" cy="${105-(x[1]/maxPeak*80)}" r="3.2" fill="var(--lime)" stroke="var(--surface)" stroke-width="1.5"/>`).join('')}</svg><div class="legend-list">${lineValues.map(x=>`<div class="legend-row"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${safe(x[0])}</span><strong>${fmt(x[1],1)} kg</strong></div>`).join('')}</div>`;} else line=`<div class="empty-chart">Top weights appear after you complete sets.</div>`;
+  if(lineValues.length){line=`<div class="strength-comparison">${lineValues.map(x=>`<div><div class="strength-label"><span>${safe(x[0])}</span><strong>${fmt(x[1],1)} kg</strong></div><div class="strength-track"><div style="width:${pct(x[1],maxPeak)}%"></div></div></div>`).join('')}</div>`;} else line=`<div class="empty-chart">Top weights appear after you complete sets.</div>`;
   const insights=workoutInsight(totalSets,totalVolume,allWorkouts.length);
   return `${typeof genHeatCard==='function'?genHeatCard(entries):`<div class="analysis-card"><div class="analysis-card-head"><div><div class="analysis-card-title">Body-part heatmap</div></div></div>${renderWorkoutHeatmap(entries)}</div>`}<div class="analysis-card"><div class="analysis-card-head"><div><div class="analysis-card-title">Muscle group distribution</div></div></div>${donut}</div>
     <div class="analysis-card"><div class="analysis-card-head"><div><div class="analysis-card-title">Strength snapshot</div></div><span class="card-badge">${lineValues.length} movements</span></div>${line}</div>
@@ -1384,19 +1385,19 @@ function playerHtml(ex,index) {
   const thumb=licensed?`<img src="${safe(ref.image)}" alt="" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><span hidden>${exerciseEmoji(ex.primary_muscle)}</span>`:`<span>${exerciseEmoji(ex.primary_muscle)}</span>`;
   const desc=ref.description?`<p>${safe(ref.description)}</p>`:'<p>No written instructions for this exercise yet.</p>';
   return `<div id="plRoot" class="pl"><div class="modal-handle"></div>
-  <div class="pl-head"><button type="button" class="pl-thumb" data-action="pl-gif" ${licensed?`data-gif="${safe(ref.gif_url)}" data-img="${safe(ref.image)}"`:'disabled'} aria-label="Play movement animation">${thumb}${licensed?'<b>▶</b>':''}</button><div class="pl-title"><h2>${safe(ex.name)}</h2><p>${safe(ex.primary_muscle||'Full body')} · ${safe(ex.equipment||'Bodyweight')}</p></div><button type="button" class="close-modal" data-action="close-modal" aria-label="Close">${icon('x')}</button></div>
-  <div class="pl-scroll" id="plScroll">
-    ${lastCardHtml(ex)}
+  <div class="pl-head"><div class="pl-title"><h2>${safe(ex.name)}</h2><p>${safe(ex.primary_muscle||'Full body')} · ${safe(ex.equipment||'Bodyweight')}</p></div><button type="button" class="close-modal" data-action="close-modal" aria-label="Close">${icon('x')}</button></div>
+  <div class="pl-scroll" id="plScroll"><button type="button" class="pl-thumb pl-hero" data-action="pl-gif" ${licensed?`data-gif="${safe(ref.gif_url)}" data-img="${safe(ref.image)}"`:'disabled'} aria-label="Play movement animation">${thumb}${licensed?'<b>▶</b>':''}</button>
+    <details class="pl-details pl-history"><summary>Previous performance</summary>${lastCardHtml(ex)}</details>
     ${ex.coachPrescription?`<p class="section-note">Coach target: ${ex.coachPrescription.sets} sets × ${ex.coachPrescription.repMin}–${ex.coachPrescription.repMax} reps · ${ex.coachPrescription.rir} RIR. ${safe(ex.coachLoadNote||'')}</p>`:''}
     <details class="pl-details"><summary>Exercise details</summary><div class="pl-d-body">${sec.length?`<div class="pl-d-chips"><span>${safe(ex.primary_muscle||'')}</span>${sec.map(m=>`<span class="sec">${safe(m)}</span>`).join('')}</div>`:''}${desc}</div></details>
     <div class="pl-pips" id="plPips"></div>
     <div class="pl-cols ${mode==='weight'?'':'no-weight'}"><span>SET</span>${mode==='weight'?'<span>KG</span>':''}<span>${mode==='time'?'MIN':'REPS'}</span><span></span></div>
     <div id="plSets"></div>
     <div class="pl-tools"><button type="button" data-action="pl-add">${icon('plus')} Add set</button><button type="button" data-action="pl-remove" id="plRemove">Remove last</button></div>
-    ${ex.coachPrescription?`<div class="field"><label for="coachRir">Reps remaining on hardest working set (optional)</label><select id="coachRir" data-role="coach-rir"><option value="">Not sure</option>${[0,1,2,3,4,5].map(v=>`<option value="${v}" ${ex.coachActualRir===v?'selected':''}>${v===5?'5+':v}</option>`).join('')}</select><label for="coachForm">Technique on all working sets</label><select id="coachForm" data-role="coach-form"><option value="">Not confirmed</option><option value="good" ${ex.coachForm==='good'?'selected':''}>Controlled, good technique</option><option value="poor" ${ex.coachForm==='poor'?'selected':''}>Technique deteriorated</option></select></div>`:''}
+    ${ex.coachPrescription?`<div class="field"><label for="coachRir">Reps in reserve (optional)</label><select id="coachRir" data-role="coach-rir"><option value="">Not sure</option>${[0,1,2,3,4,5].map(v=>`<option value="${v}" ${ex.coachActualRir===v?'selected':''}>${v===5?'5+':v}</option>`).join('')}</select><label for="coachForm">Technique on all sets</label><select id="coachForm" data-role="coach-form"><option value="">Not confirmed</option><option value="good" ${ex.coachForm==='good'?'selected':''}>Controlled, good technique</option><option value="poor" ${ex.coachForm==='poor'?'selected':''}>Technique deteriorated</option></select></div>`:''}
     <div class="feel-row pl-feel"><span>How did it feel?</span>${[['easy','Easy'],['ok','Right'],['hard','Hard']].map(([v,l])=>`<button type="button" class="feel-chip ${(ex.feel||'ok')===v?'on':''}" data-action="pl-feel" data-value="${v}">${l}</button>`).join('')}</div>
   </div>
-  <div class="pl-foot"><div class="pl-break" id="plBreak"><div class="pl-break-in"><button type="button" class="pl-bb" data-action="pl-rest" data-d="-30" aria-label="Shorten break by 30 seconds">−30</button><div class="pl-bt"><span>BREAK</span><strong id="plClock">00:00</strong></div><button type="button" class="pl-bb" data-action="pl-rest" data-d="30" aria-label="Lengthen break by 30 seconds">+30</button></div></div><button type="button" class="pl-save" id="plSave" data-action="pl-save">Save</button></div>
+  <div class="pl-foot"><div class="pl-break" id="plBreak"><div class="pl-break-in"><button type="button" class="pl-bb" data-action="pl-rest" data-d="-30" aria-label="Shorten break by 30 seconds">−30</button><div class="pl-bt"><span>REST</span><strong id="plClock">00:00</strong></div><button type="button" class="pl-bb" data-action="pl-rest" data-d="30" aria-label="Lengthen break by 30 seconds">+30</button></div></div><button type="button" class="pl-save" id="plSave" data-action="pl-save">Save</button></div>
   <div class="pl-cheer" id="plCheer" role="status" aria-live="polite"></div></div>`;
 }
 /* redraws the parts of the player that depend on the sets (never the inputs while typing) */
@@ -1615,7 +1616,7 @@ async function initialiseSupabase() {
     const {data,error}=await client.auth.getSession();if(error)throw error;
     supabaseClient=client;authUser=data.session?.user||null;
     supabaseClient.auth.onAuthStateChange((event,session)=>{
-      const previousAuthId=authUser?.id;authUser=session?.user||null;if(previousAuthId&&previousAuthId!==authUser?.id&&document.querySelector('.coach-panel'))closeModal();refreshSyncStatus();
+      const previousAuthId=authUser?.id;authUser=session?.user||null;if(previousAuthId&&previousAuthId!==authUser?.id){coachChatResume=null;if(document.querySelector('.coach-panel'))closeModal();}refreshSyncStatus();
       if(event==='SIGNED_IN')setTimeout(()=>loadCloudData().catch(err=>{console.error(err);render();toast('Signed in, but cloud download failed. Local tracking remains available.',true);}),0);
       if(event==='PASSWORD_RECOVERY')setTimeout(()=>{render();openPasswordUpdateModal();},0);
       if(event==='SIGNED_OUT')render();
@@ -1804,7 +1805,7 @@ async function handlePasswordReset() {
 }
 async function signOut() {
   if(!supabaseClient)return;const {error}=await supabaseClient.auth.signOut();if(error){toast(error.message,true);return;}
-  authUser=null;refreshSyncStatus();render();toast('Signed out. The main app is locked until you sign in again.');
+  authUser=null;coachChatResume=null;refreshSyncStatus();render();toast('Signed out. The main app is locked until you sign in again.');
 }
 function openPasswordUpdateModal() {
   showModal(`${modalHead('ACCOUNT SECURITY','Choose a new password','Use at least 8 characters. This updates the password for your Urzaa.fit account.')}<div class="field"><label for="newAccountPassword">NEW PASSWORD</label><input id="newAccountPassword" type="password" autocomplete="new-password" minlength="8" placeholder="At least 8 characters" /></div><div class="modal-actions"><button class="save lime" data-action="save-new-password">Update password</button></div>`);
@@ -2010,7 +2011,7 @@ function switchDomain(value,direction) {
 }
 function enableDomainSwipe() {
   // Gestures that start on a control that scrolls sideways, a field or the camera view are left alone.
-  const IGNORE='input,textarea,select,[contenteditable],.date-options,.chip-row,.meal-chips,.g-row,.scan-view,[data-no-swipe]';
+  const IGNORE='input,textarea,select,[contenteditable],.date-options,.chip-row,.meal-chips,.g-row,.scan-view,.analytics-deck,[data-no-swipe]';
   let x0=0,y0=0,t0=0,axis=null,live=false;
   document.addEventListener('touchstart',event=>{
     live=false;axis=null;
