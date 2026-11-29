@@ -1,4 +1,4 @@
-name: Apply Urzaa Coach v3 patch
+name: Apply Urzaa Coach v4 patch
 
 on:
   workflow_dispatch:
@@ -6,7 +6,7 @@ on:
       target_branch:
         description: 'Branch containing the ZIP (not main or master)'
         required: true
-        default: 'urzaa-coach-v3'
+        default: 'urzaa-coach-v4'
         type: string
 
 permissions:
@@ -40,12 +40,12 @@ jobs:
         run: |
           python3 - <<'PY'
           import zipfile, pathlib, stat
-          archive = pathlib.Path('Urzaa-Coach-v3-patch.zip')
-          expected = {'program-engine.js', 'tests/coach-v3-check.js', 'coach.js', 'COACH-V3-RELEASE.md', 'package.json', 'sw.js'}
-          assert archive.is_file(), 'Upload Urzaa-Coach-v3-patch.zip to the branch root'
+          archive = pathlib.Path('Urzaa-Coach-v4-patch.zip')
+          expected = {'program-engine.js', 'tests/coach-v4-check.js', 'coach.js', 'COACH-V4-RELEASE.md', 'package.json', 'sw.js'}
+          assert archive.is_file(), 'Upload Urzaa-Coach-v4-patch.zip to the branch root'
           import json
-          assert pathlib.Path('exercises.json').is_file() and pathlib.Path('tests/coach-v2-check.js').is_file(), 'Target branch must contain Coach v2'
-          assert json.loads(pathlib.Path('package.json').read_text())['version'] in ('5.12.0','5.13.0'), 'Target must be Coach v2 or this v3 release'
+          assert pathlib.Path('exercises.json').is_file() and pathlib.Path('tests/coach-v3-check.js').is_file(), 'Target branch must contain Coach v3'
+          assert json.loads(pathlib.Path('package.json').read_text())['version'] in ('5.13.0','5.14.0'), 'Target must be Coach v3 or this v4 release'
           with zipfile.ZipFile(archive) as z:
               entries = z.infolist()
               assert len(entries) == len(expected) and {i.filename for i in entries} == expected, 'Unexpected archive contents'
@@ -70,15 +70,16 @@ jobs:
           node tests/coach-flow-check.js
           node tests/coach-v2-check.js
           node tests/coach-v3-check.js
+          node tests/coach-v4-check.js
       - name: Commit and push patch
         run: |
           set -euo pipefail
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add -- coach.js program-engine.js sw.js package.json COACH-V3-RELEASE.md tests/coach-v3-check.js
+          git add -- coach.js program-engine.js sw.js package.json COACH-V4-RELEASE.md tests/coach-v4-check.js
           if git diff --cached --quiet; then
             echo 'Patch already applied; no changes to commit.'
           else
-            git commit -m 'Apply Urzaa Coach v3 patch (5.13.0)'
+            git commit -m 'Apply Urzaa Coach v4 patch (5.14.0)'
             git push origin "HEAD:refs/heads/$TARGET_BRANCH"
           fi
