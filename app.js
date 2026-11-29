@@ -659,7 +659,7 @@ function renderWorkout(log,totals) {
   const completed=log.workout_history||[];
   completed.forEach(s=>{ if(!s.session_id)s.session_id=uid('ws'); });
   const history=completed.map((s,i)=>renderSessionCard(s,i)).join('');
-  const coachButton=`<button class="outline-button wide coach-entry" data-action="coach-open">Urzaa Coach · Training programme</button>`;
+  const coachButton=`<button class="coach-entry coach-launch" data-action="coach-open"><span class="coach-orb" aria-hidden="true">✦</span><span><strong>Urzaa Intelligence</strong><small>Your training, personalised</small></span><span class="coach-launch-arrow" aria-hidden="true">›</span></button>`;
   const historyBlock=history?`<div class="section-title-row"><h3>Completed</h3></div>${history}`:'';
   const hasTemplates=(state.profile.workoutTemplates||[]).length>0;
   if(!workout) {
