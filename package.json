@@ -1,7 +1,7 @@
 {
-  "name": "timely-fit",
+  "name": "urzaa",
   "private": true,
-  "version": "5.7.0",
+  "version": "5.14.2",
   "dependencies": {
     "web-push": "^3.6.7",
     "@supabase/supabase-js": "^2.45.0",

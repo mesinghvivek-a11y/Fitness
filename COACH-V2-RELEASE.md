@@ -1,0 +1,6 @@
+# Urzaa Coach 5.12.0 — preview
+Apply on a branch containing the v1 patch, not the original baseline. No SQL migration. Profile fields remain in existing JSON. New accounts have no assumed gender or weight; existing values are retained. Incomplete existing accounts may receive the optional prompt once. Explicit skip is saved locally and marked for cloud sync (Settings → Sync now). Closing dismisses for this page session. Unknown weight suppresses workout energy estimates. The body model still defaults visually to male when gender is not female.
+
+Coach suggests the next workout in the sequence using logged completed sessions, not an automatically revised calendar. Recovery remains user-reviewed. Easier programme is an explicit preview reducing sets and increasing RIR; it is not an automatic timed deload. Rebuild preferences to return to standard volume. Existing programme identity is preserved for easier revisions. No unrestricted chat, automatic volume increases, advanced methods, full custom programme editor or nutrition integration in this release.
+
+Test in Vercel preview with a separate account; verify signup, partial/skip, Settings edits, cloud sync, reopening, next-session preview and easier programme. Legacy failures remain. Browser and live Supabase not tested.
