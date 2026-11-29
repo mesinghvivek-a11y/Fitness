@@ -1,4 +1,4 @@
-/* Timely Fit PWA — offline-first, no runtime dependencies. */
+/* Urzaa PWA — offline-first, no runtime dependencies. */
 const DB_NAME = 'forma_local_v1';
 const DB_VERSION = 1;
 const DEFAULT_PROFILE = { name: '', heightCm: null, age: null, gender: 'male', weightKg: 72.5, calorieTarget: 2200, proteinTarget: 130, waterTarget: 2500, eatBack: false, targetHistory: [], workoutTemplates: [] };
@@ -659,10 +659,11 @@ function renderWorkout(log,totals) {
   const completed=log.workout_history||[];
   completed.forEach(s=>{ if(!s.session_id)s.session_id=uid('ws'); });
   const history=completed.map((s,i)=>renderSessionCard(s,i)).join('');
+  const coachButton=`<button class="outline-button wide coach-entry" data-action="coach-open">Urzaa Coach · Training programme</button>`;
   const historyBlock=history?`<div class="section-title-row"><h3>Completed</h3></div>${history}`:'';
   const hasTemplates=(state.profile.workoutTemplates||[]).length>0;
   if(!workout) {
-    return `<section class="empty-card"><div class="empty-graphic">${icon('dumbbell')}</div><h3>No exercises yet</h3><div class="empty-actions"><button class="primary-button" data-action="add-exercise">${icon('plus')} Add exercise</button>${hasTemplates?`<button class="outline-button" data-action="open-templates">${icon('bookmark')} Templates</button>`:''}</div></section>${historyBlock}`;
+    return `${coachButton}<section class="empty-card"><div class="empty-graphic">${icon('dumbbell')}</div><h3>No exercises yet</h3><div class="empty-actions"><button class="primary-button" data-action="add-exercise">${icon('plus')} Add exercise</button>${hasTemplates?`<button class="outline-button" data-action="open-templates">${icon('bookmark')} Templates</button>`:''}</div></section>${historyBlock}`;
   }
   const isStarted=!!workout.start_ms&&!workout.ended;
   const exerciseCards=(workout.exercises||[]).map((ex,index)=>renderExerciseCard(ex,index,workout)).join('');
@@ -670,7 +671,7 @@ function renderWorkout(log,totals) {
   const allSets=(workout.exercises||[]).reduce((sum,ex)=>sum+ex.sets.length,0);
   const volume=(workout.exercises||[]).reduce((sum,ex)=>sum+ex.sets.reduce((s,set)=>s+n(set.weight)*n(set.reps)*(set.completed?1:0),0),0);
   const breakNow=breakTotalMs(workout);const showBreak=isStarted&&((workout.exercises||[]).some(e=>e.finished)||breakNow>0);
-  return `<section class="session-bar live ${isStarted?'':'idle'}"><div class="sb-head"><span class="session-label">${safe(sessionTitle(workout,completed.length))}</span><div class="session-bar-actions">${isStarted?`<button class="primary-button lime" data-action="finish-session">${icon('stop')} Finish</button>`:''}<button type="button" class="session-more" data-action="session-menu" data-id="${safe(workout.session_id)}" aria-label="Session options">${icon('more')}</button></div></div>
+  return `${coachButton}<section class="session-bar live ${isStarted?'':'idle'}"><div class="sb-head"><span class="session-label">${safe(sessionTitle(workout,completed.length))}</span><div class="session-bar-actions">${isStarted?`<button class="primary-button lime" data-action="finish-session">${icon('stop')} Finish</button>`:''}<button type="button" class="session-more" data-action="session-menu" data-id="${safe(workout.session_id)}" aria-label="Session options">${icon('more')}</button></div></div>
     ${isStarted?`<div class="sb-clock" data-clock="session" aria-label="Session time">${clockText(Date.now()-n(workout.start_ms))}</div><div class="sb-foot"><span class="sb-sets">${doneSets}/${allSets} sets${volume?` · ${fmt(volume)} kg`:''}</span>${showBreak?`<span class="sb-break ${workout.break_start?'run':''}" title="Total break time">${icon('timer')}<em>Break</em><b data-clock="break">${clockText(breakNow)}</b></span>`:''}</div>`:`<div class="sb-idle"><strong>Ready when you are</strong><span>Tap any exercise to start your session</span></div>`}</section>
     <div class="section-title-row"><h3>Exercises</h3><span class="row-links">${hasTemplates?`<button class="muted-link" data-action="open-templates">${icon('bookmark')} Templates</button>`:''}<button class="muted-link" data-action="add-exercise">${icon('plus')} Add</button></span></div>
     ${exerciseCards}${historyBlock}`;
@@ -1146,7 +1147,7 @@ function openExerciseDetail(id) {
   const licensed=exerciseHasLicensedMedia(ex);
   const media=licensed
     ? `<div class="exercise-guide-media"><img src="${safe(ex.gif_url)}" alt="${safe(ex.name)} movement animation" loading="eager" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><div class="exercise-media-fallback" hidden><span>${exerciseEmoji(ex.primary_muscle)}</span><strong>Animation could not be loaded</strong><small>Check the licensed media file path.</small></div></div>`
-    : `<div class="exercise-guide-media"><div class="exercise-media-fallback"><span>${exerciseEmoji(ex.primary_muscle||ex.target)}</span><strong>${ex.media_status==='needs_license'?'Animation slot ready':'No animation linked yet'}</strong><small>${ex.media_status==='needs_license'?'The source includes the media paths, but Gym Visual images/GIFs are not bundled until reuse rights are confirmed. Add licensed files under exercise-media/ and set this record\'s media_status to licensed.':'This older Forma exercise has no demonstration file linked. A licensed thumbnail/GIF can be added later if available.'}</small></div></div>`;
+    : `<div class="exercise-guide-media"><div class="exercise-media-fallback"><span>${exerciseEmoji(ex.primary_muscle||ex.target)}</span><strong>${ex.media_status==='needs_license'?'Animation slot ready':'No animation linked yet'}</strong><small>${ex.media_status==='needs_license'?'The source includes the media paths, but Gym Visual images/GIFs are not bundled until reuse rights are confirmed. Add licensed files under exercise-media/ and set this record\'s media_status to licensed.':'This older Urzaa exercise has no demonstration file linked. A licensed thumbnail/GIF can be added later if available.'}</small></div></div>`;
   const bodyPart=ex.body_part||ex.category||'Not specified';
   const target=ex.primary_muscle||ex.target||'Not specified';
   const muscles=(ex.secondary_muscles||[]).filter(Boolean);
@@ -1333,7 +1334,7 @@ function openPlayer(index) {
   const pushStatus = pushCapability();
   if(pushStatus==='needs-install' && !sessionStorage.getItem('timelyfit_push_install_hint')){
     sessionStorage.setItem('timelyfit_push_install_hint','1');
-    toast('For iPhone notifications, add Timely Fit to your Home Screen, then open it there.');
+    toast('For iPhone notifications, add Urzaa to your Home Screen, then open it there.');
   }
   enablePush().catch(error=>console.info('Push setup was not completed:',error));
   ensureSessionStarted(w);
@@ -1385,11 +1386,13 @@ function playerHtml(ex,index) {
   <div class="pl-head"><button type="button" class="pl-thumb" data-action="pl-gif" ${licensed?`data-gif="${safe(ref.gif_url)}" data-img="${safe(ref.image)}"`:'disabled'} aria-label="Play movement animation">${thumb}${licensed?'<b>▶</b>':''}</button><div class="pl-title"><h2>${safe(ex.name)}</h2><p>${safe(ex.primary_muscle||'Full body')} · ${safe(ex.equipment||'Bodyweight')}</p></div><button type="button" class="close-modal" data-action="close-modal" aria-label="Close">${icon('x')}</button></div>
   <div class="pl-scroll" id="plScroll">
     ${lastCardHtml(ex)}
+    ${ex.coachPrescription?`<p class="section-note">Coach target: ${ex.coachPrescription.sets} sets × ${ex.coachPrescription.repMin}–${ex.coachPrescription.repMax} reps · ${ex.coachPrescription.rir} RIR. ${safe(ex.coachLoadNote||'')}</p>`:''}
     <details class="pl-details"><summary>Exercise details</summary><div class="pl-d-body">${sec.length?`<div class="pl-d-chips"><span>${safe(ex.primary_muscle||'')}</span>${sec.map(m=>`<span class="sec">${safe(m)}</span>`).join('')}</div>`:''}${desc}</div></details>
     <div class="pl-pips" id="plPips"></div>
     <div class="pl-cols ${mode==='weight'?'':'no-weight'}"><span>SET</span>${mode==='weight'?'<span>KG</span>':''}<span>${mode==='time'?'MIN':'REPS'}</span><span></span></div>
     <div id="plSets"></div>
     <div class="pl-tools"><button type="button" data-action="pl-add">${icon('plus')} Add set</button><button type="button" data-action="pl-remove" id="plRemove">Remove last</button></div>
+    ${ex.coachPrescription?`<div class="field"><label for="coachRir">Reps remaining on hardest working set (optional)</label><select id="coachRir" data-role="coach-rir"><option value="">Not sure</option>${[0,1,2,3,4,5].map(v=>`<option value="${v}" ${ex.coachActualRir===v?'selected':''}>${v===5?'5+':v}</option>`).join('')}</select><label for="coachForm">Technique on all working sets</label><select id="coachForm" data-role="coach-form"><option value="">Not confirmed</option><option value="good" ${ex.coachForm==='good'?'selected':''}>Controlled, good technique</option><option value="poor" ${ex.coachForm==='poor'?'selected':''}>Technique deteriorated</option></select></div>`:''}
     <div class="feel-row pl-feel"><span>How did it feel?</span>${[['easy','Easy'],['ok','Right'],['hard','Hard']].map(([v,l])=>`<button type="button" class="feel-chip ${(ex.feel||'ok')===v?'on':''}" data-action="pl-feel" data-value="${v}">${l}</button>`).join('')}</div>
   </div>
   <div class="pl-foot"><div class="pl-break" id="plBreak"><div class="pl-break-in"><button type="button" class="pl-bb" data-action="pl-rest" data-d="-30" aria-label="Shorten break by 30 seconds">−30</button><div class="pl-bt"><span>BREAK</span><strong id="plClock">00:00</strong></div><button type="button" class="pl-bb" data-action="pl-rest" data-d="30" aria-label="Lengthen break by 30 seconds">+30</button></div></div><button type="button" class="pl-save" id="plSave" data-action="pl-save">Save</button></div>
@@ -1470,6 +1473,7 @@ function playerUseLast() {
 }
 function playerSave() {
   const w=liveWorkout(),ex=playerExercise();if(!w||!ex)return;
+  if(ex.coachPrescription){const raw=$('coachRir')?.value;ex.coachActualRir=raw==null||raw===''?null:Number(raw);ex.coachForm=$('coachForm')?.value||null;}
   if(ex.finished){closeModal();return;}
   if(!ex.sets.some(s=>s.completed)){toast('Tick at least one set to save.',true);return;}
   const now=Date.now(),count=ex.sets.filter(s=>s.completed).length;
@@ -1610,7 +1614,7 @@ async function initialiseSupabase() {
     const {data,error}=await client.auth.getSession();if(error)throw error;
     supabaseClient=client;authUser=data.session?.user||null;
     supabaseClient.auth.onAuthStateChange((event,session)=>{
-      authUser=session?.user||null;refreshSyncStatus();
+      const previousAuthId=authUser?.id;authUser=session?.user||null;if(previousAuthId&&previousAuthId!==authUser?.id&&document.querySelector('.coach-panel'))closeModal();refreshSyncStatus();
       if(event==='SIGNED_IN')setTimeout(()=>loadCloudData().catch(err=>{console.error(err);render();toast('Signed in, but cloud download failed. Local tracking remains available.',true);}),0);
       if(event==='PASSWORD_RECOVERY')setTimeout(()=>{render();openPasswordUpdateModal();},0);
       if(event==='SIGNED_OUT')render();
@@ -1775,7 +1779,7 @@ async function handleAuth(mode) {
     if(result.error)throw result.error;
     if(mode==='signup'&&!result.data.session){toast('Account created. Check your email to confirm, then return here to sign in.');return;}
     // The single auth-state listener performs the cloud pull, avoiding duplicate reads.
-    toast(mode==='signup'?'Account created. Loading your Timely Fit workspace…':'Signed in. Loading your Timely Fit workspace…');
+    toast(mode==='signup'?'Account created. Loading your Urzaa workspace…':'Signed in. Loading your Urzaa workspace…');
   } catch(error) { toast(error.message||'Authentication failed.',true); }
 }
 async function handleGoogleAuth() {
@@ -1800,7 +1804,7 @@ async function signOut() {
   authUser=null;refreshSyncStatus();render();toast('Signed out. The main app is locked until you sign in again.');
 }
 function openPasswordUpdateModal() {
-  showModal(`${modalHead('ACCOUNT SECURITY','Choose a new password','Use at least 8 characters. This updates the password for your Timely Fit account.')}<div class="field"><label for="newAccountPassword">NEW PASSWORD</label><input id="newAccountPassword" type="password" autocomplete="new-password" minlength="8" placeholder="At least 8 characters" /></div><div class="modal-actions"><button class="save lime" data-action="save-new-password">Update password</button></div>`);
+  showModal(`${modalHead('ACCOUNT SECURITY','Choose a new password','Use at least 8 characters. This updates the password for your Urzaa account.')}<div class="field"><label for="newAccountPassword">NEW PASSWORD</label><input id="newAccountPassword" type="password" autocomplete="new-password" minlength="8" placeholder="At least 8 characters" /></div><div class="modal-actions"><button class="save lime" data-action="save-new-password">Update password</button></div>`);
 }
 async function saveNewPassword() {
   const password=$('newAccountPassword')?.value||'';if(password.length<8){toast('Use a password with at least 8 characters.',true);return;}
@@ -1821,6 +1825,7 @@ document.addEventListener('click', async (event)=>{
   if(action==='backdrop-close'){closeModal();return;}
   if(action==='close-modal'){closeModal();return;}
   event.preventDefault();
+  if(action.startsWith('coach-')){coachAction(action,button);return;}
   switch(action){
     case 'domain': switchDomain(button.dataset.value);break;
     case 'tab': openExIdx=-1;state.selectedTab=button.dataset.tab;expandedSessions.clear();render();persistState();break;

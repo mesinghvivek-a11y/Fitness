@@ -1,7 +1,7 @@
 importScripts('./sw-push.js'); // Web Push handlers (rest-timer notifications)
-const CACHE_NAME = 'timely-fit-shell-v5-10';
+const CACHE_NAME = 'urzaa-shell-v5-11-coach';
 const SUPABASE_SDK_URL = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
-const SHELL = ['./', './index.html', './styles.css', './app.js', './manifest.json', './icon.svg', './foods.json', './exercises.json', './body-model.js', './celebrate.js', './workout-engine.js', './exercise-generator.js', './supabase-config.js', './viewport-lock.js'];
+const SHELL = ['./', './index.html', './styles.css', './app.js', './program-engine.js', './coach.js', './manifest.json', './icon.svg', './foods.json', './exercises.json', './body-model.js', './celebrate.js', './workout-engine.js', './exercise-generator.js', './supabase-config.js', './viewport-lock.js'];
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE_NAME);
