@@ -1,1 +1,80 @@
+name: Apply Urzaa Coach v1 patch
 
+on:
+  workflow_dispatch:
+    inputs:
+      target_branch:
+        description: 'Branch containing the ZIP (not main or master)'
+        required: true
+        default: 'urzaa-coach-v1'
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: urzaa-patch-${{ inputs.target_branch }}
+  cancel-in-progress: false
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    env:
+      TARGET_BRANCH: ${{ inputs.target_branch }}
+    steps:
+      - name: Validate target branch
+        run: |
+          set -euo pipefail
+          git check-ref-format --branch "$TARGET_BRANCH"
+          case "$TARGET_BRANCH" in main|master) echo 'Production branch blocked'; exit 1;; esac
+          test -n "$TARGET_BRANCH"
+      - name: Checkout target branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.target_branch }}
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate and extract patch
+        run: |
+          python3 - <<'PY'
+          import zipfile, pathlib, stat
+          archive = pathlib.Path('Urzaa-Coach-v1-patch.zip')
+          expected = {'app.js', 'coach.js', 'program-engine.js', 'index.html', 'styles.css', 'manifest.json', 'sw.js', 'package.json', 'README.md', 'COACH-RELEASE.md', 'tests/coach-check.js', 'tests/coach-flow-check.js'}
+          assert archive.is_file(), 'Upload Urzaa-Coach-v1-patch.zip to the branch root'
+          assert pathlib.Path('exercises.json').is_file(), 'Target branch must contain the original app'
+          with zipfile.ZipFile(archive) as z:
+              entries = z.infolist()
+              assert len(entries) == len(expected) and {i.filename for i in entries} == expected, 'Unexpected archive contents'
+              assert sum(i.file_size for i in entries) < 2_000_000, 'Archive too large'
+              assert z.testzip() is None, 'Corrupted ZIP'
+              root = pathlib.Path.cwd().resolve()
+              for i in entries:
+                  p = pathlib.Path(i.filename)
+                  assert not stat.S_ISLNK(i.external_attr >> 16), 'Archive symlink rejected'
+                  assert not p.is_symlink() and not any(a.is_symlink() for a in p.parents), 'Destination symlink rejected'
+                  assert p.resolve().is_relative_to(root), 'Unsafe destination'
+              for i in entries:
+                  p = pathlib.Path(i.filename)
+                  p.parent.mkdir(parents=True, exist_ok=True)
+                  p.write_bytes(z.read(i))
+          PY
+      - name: Validate JavaScript and run Coach tests
+        run: |
+          set -euo pipefail
+          for file in app.js coach.js program-engine.js sw.js; do node --check "$file"; done
+          node tests/coach-check.js
+          node tests/coach-flow-check.js
+      - name: Commit and push patch
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- app.js coach.js program-engine.js index.html styles.css manifest.json sw.js package.json README.md COACH-RELEASE.md tests/coach-check.js tests/coach-flow-check.js
+          if git diff --cached --quiet; then
+            echo 'Patch already applied; no changes to commit.'
+          else
+            git commit -m 'Apply Urzaa Coach v1 patch (5.11.0)'
+            git push origin "HEAD:refs/heads/$TARGET_BRANCH"
+          fi
