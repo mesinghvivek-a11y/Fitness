@@ -1,7 +1,7 @@
 /* Urzaa PWA — offline-first, no runtime dependencies. */
 const DB_NAME = 'forma_local_v1';
 const DB_VERSION = 1;
-const DEFAULT_PROFILE = { name: '', heightCm: null, age: null, gender: 'male', weightKg: 72.5, calorieTarget: 2200, proteinTarget: 130, waterTarget: 2500, eatBack: false, targetHistory: [], workoutTemplates: [] };
+const DEFAULT_PROFILE = { name: '', heightCm: null, age: null, gender: null, weightKg: null, calorieTarget: 2200, proteinTarget: 130, waterTarget: 2500, eatBack: false, targetHistory: [], workoutTemplates: [] };
 const MEALS = [
   { key: 'breakfast', label: 'Breakfast', icon: 'sunrise', hint: 'Start your day' },
   { key: 'lunch', label: 'Lunch', icon: 'bowl', hint: 'Midday fuel' },
@@ -1512,7 +1512,7 @@ function finishSession() {
   const log=activeLog();const workout=log.workout_log;if(!workout)return;
   if(!workout.start_ms){toast('Tap an exercise to start your session first.',true);return;}
   if(!(workout.exercises||[]).some(ex=>ex.sets.some(s=>s.completed))){toast('Complete at least one set before finishing.',true);return;}
-  const end=Date.now();endBreak(workout,end);const hours=Math.max(0,(end-workout.start_ms)/3600000);const activeExercises=(workout.exercises||[]).filter(ex=>ex.started||ex.finished||ex.sets.some(s=>s.completed));const vals=activeExercises.map(ex=>Number(ex.met_value));const hasCompleteMET=activeExercises.length>0&&vals.every(value=>Number.isFinite(value)&&value>0);
+  const end=Date.now();endBreak(workout,end);const hours=Math.max(0,(end-workout.start_ms)/3600000);const activeExercises=(workout.exercises||[]).filter(ex=>ex.started||ex.finished||ex.sets.some(s=>s.completed));const vals=activeExercises.map(ex=>Number(ex.met_value));const hasCompleteMET=Number(state.profile.weightKg)>0&&activeExercises.length>0&&vals.every(value=>Number.isFinite(value)&&value>0);
   const averageMET=hasCompleteMET?vals.reduce((a,b)=>a+b,0)/vals.length:0;const burned=hasCompleteMET?round(averageMET*n(state.profile.weightKg)*hours):0;
   workout.end_ms=end;workout.end_time=new Date(end).toISOString();workout.total_calories_burned=burned;workout.duration_minutes=round((end-workout.start_ms)/60000,1);workout.break_minutes=round(n(workout.break_ms)/60000,1);workout.status='completed';
   workout.exercises.forEach(ex=>{ex.started=false;ex.rest_until=null;if(!ex.finished&&ex.sets.some(s=>s.completed)){ex.sets=ex.sets.filter(s=>s.completed);ex.sets.forEach((s,i)=>{s.set_num=i+1;});ex.finished=true;ex.finished_at=new Date(end).toISOString();}});
@@ -1567,10 +1567,10 @@ function openSettings() {
   showModal(`${sheetHead('Settings')}
     <div class="switch-row theme-row"><div class="switch-copy"><strong>Dark mode</strong><small>Switch off for light mode</small></div><label class="switch"><input type="checkbox" id="themeToggle" ${effectiveTheme()==='dark'?'checked':''}><span class="switch-track"></span></label></div>
     <section class="profile-card"><div class="avatar">${safe(initial)}</div><div class="profile-copy"><strong>${safe(display)}</strong><span>${safe(email||'Signed in')}</span></div><button type="button" class="icon-button profile-edit" data-action="toggle-profile-edit" aria-label="Edit personal information">${icon('more')}</button></section>
-    <div id="profileView" class="profile-stats four"><div><strong>${p.heightCm?fmt(p.heightCm):'–'}</strong><span>cm</span></div><div><strong>${fmt(p.weightKg,1)}</strong><span>kg</span></div><div><strong>${p.age?fmt(p.age):'–'}</strong><span>years</span></div><div><strong class="gender-val">${p.gender==='female'?'Female':'Male'}</strong><span>gender</span></div></div>
+    <div id="profileView" class="profile-stats four"><div><strong>${p.heightCm?fmt(p.heightCm):'–'}</strong><span>cm</span></div><div><strong>${p.weightKg==null?'–':fmt(p.weightKg,1)}</strong><span>kg</span></div><div><strong>${p.age?fmt(p.age):'–'}</strong><span>years</span></div><div><strong class="gender-val">${p.gender==='female'?'Female':p.gender==='male'?'Male':p.gender==='other'?'Other':'–'}</strong><span>gender</span></div></div>
     <div id="profileEdit" class="setting-section hidden"><div class="section-label">Edit personal information</div>
       <div class="field"><label for="profileName">NAME</label><input id="profileName" maxlength="40" autocomplete="name" placeholder="Your name" value="${safe(p.name||'')}" /></div>
-      <div class="field"><label>GENDER</label><div class="seg-two" role="radiogroup" aria-label="Gender"><label><input type="radio" name="profileGender" value="male" ${p.gender==='female'?'':'checked'}><span>Male</span></label><label><input type="radio" name="profileGender" value="female" ${p.gender==='female'?'checked':''}><span>Female</span></label></div></div>
+      <div class="field"><label for="profileGender">GENDER (OPTIONAL)</label><select id="profileGender"><option value="">Not set</option>${[['male','Male'],['female','Female'],['other','Another identity']].map(([v,l])=>`<option value="${v}" ${p.gender===v?'selected':''}>${l}</option>`).join('')}</select></div>
       <div class="field-grid three"><div class="field"><label for="profileHeight">HEIGHT CM</label><input id="profileHeight" type="number" inputmode="decimal" min="80" max="260" step="1" value="${safe(p.heightCm??'')}" /></div><div class="field"><label for="profileWeight">WEIGHT KG</label><input id="profileWeight" type="number" inputmode="decimal" min="20" max="350" step="0.1" value="${safe(p.weightKg)}" /></div><div class="field"><label for="profileAge">AGE</label><input id="profileAge" type="number" inputmode="numeric" min="5" max="120" step="1" value="${safe(p.age??'')}" /></div></div>
     </div>
     <div class="setting-section"><div class="section-label">Daily targets</div>
@@ -1585,8 +1585,8 @@ function openSettings() {
 function saveSettings() {
   const p=state.profile;const today=toDateKey(new Date());
   const height=optNum('profileHeight'),age=optNum('profileAge');
-  const next={...p,name:String($('profileName')?.value||'').trim().slice(0,40),heightCm:height,age,weightKg:n($('profileWeight')?.value),calorieTarget:Math.round(n($('targetCalories')?.value)),proteinTarget:Math.round(n($('targetProtein')?.value)),waterTarget:Math.round(n($('targetWater')?.value)),eatBack:!!$('eatBackToggle')?.checked,gender:(document.querySelector('input[name="profileGender"]:checked')?.value==='female'?'female':'male')};
-  if(next.weightKg<20||next.calorieTarget<500||next.proteinTarget<1||next.waterTarget<250){toast('Check the target values and try again.',true);return;}
+  const next={...p,name:String($('profileName')?.value||'').trim().slice(0,40),heightCm:height,age,weightKg:optNum('profileWeight'),calorieTarget:Math.round(n($('targetCalories')?.value)),proteinTarget:Math.round(n($('targetProtein')?.value)),waterTarget:Math.round(n($('targetWater')?.value)),eatBack:!!$('eatBackToggle')?.checked,gender:($('profileGender')?.value||null)};
+  if((next.weightKg!==null&&(!Number.isFinite(next.weightKg)||next.weightKg<20||next.weightKg>350))||next.calorieTarget<500||next.proteinTarget<1||next.waterTarget<250){toast('Check the target values and try again.',true);return;}
   if((height!==null&&(Number.isNaN(height)||height<80||height>260))||(age!==null&&(Number.isNaN(age)||age<5||age>120))){toast('Check your height and age and try again.',true);return;}
   const prev=targetsFor(today);
   const changed=prev.calorieTarget!==next.calorieTarget||prev.proteinTarget!==next.proteinTarget||prev.waterTarget!==next.waterTarget||prev.eatBack!==next.eatBack;
@@ -1675,6 +1675,7 @@ async function loadCloudData() {
   if(profileResult.error)throw profileResult.error;if(foodsResult.error)throw foodsResult.error;
   suppressDirtyTracking=true;
   try {
+    if(authUser?.id!==userId||state.syncMeta!==meta)return;
     const remoteDates=new Set(remoteLogs.map(r=>r.date));
     for(const row of remoteLogs){
       const remoteLog=normalizeRemoteLog(row.content||{},row.date);remoteLog.updated_at=row.updated_at||remoteLog.updated_at||new Date(0).toISOString();
@@ -1711,6 +1712,7 @@ async function loadCloudData() {
     meta.userId=userId;meta.hasCompletedPull=true;
   } finally { suppressDirtyTracking=false; }
   await persistState();render();refreshSyncStatus();
+  if(typeof profileSetupMaybe==='function')profileSetupMaybe();
 }
 async function syncNow() {
   if(!supabaseClient||!authUser){toast('Configure Supabase and sign in before syncing.',true);return;}
@@ -1825,6 +1827,7 @@ document.addEventListener('click', async (event)=>{
   if(action==='backdrop-close'){closeModal();return;}
   if(action==='close-modal'){closeModal();return;}
   event.preventDefault();
+  if(action.startsWith('profile-setup-')){profileSetupAction(action);return;}
   if(action.startsWith('coach-')){coachAction(action,button);return;}
   switch(action){
     case 'domain': switchDomain(button.dataset.value);break;
