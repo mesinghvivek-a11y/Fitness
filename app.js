@@ -659,11 +659,12 @@ function renderWorkout(log,totals) {
   const completed=log.workout_history||[];
   completed.forEach(s=>{ if(!s.session_id)s.session_id=uid('ws'); });
   const history=completed.map((s,i)=>renderSessionCard(s,i)).join('');
-  const coachButton=`<button class="coach-entry coach-launch" data-action="coach-open"><span class="coach-orb" aria-hidden="true">✦</span><span><strong>Urzaa Intelligence</strong><small>Your training, personalised</small></span><span class="coach-launch-arrow" aria-hidden="true">›</span></button>`;
+  const coachButton=`<button class="coach-entry coach-launch" data-action="coach-open"><span class="coach-orb" aria-hidden="true">✦</span><span><strong>Urzaa.fit Intelligence</strong><small>Your training, personalised</small></span><span class="coach-launch-arrow" aria-hidden="true">›</span></button>`;
+  const planned=coachCalendarTimeline(state.activeDate);
   const historyBlock=history?`<div class="section-title-row"><h3>Completed</h3></div>${history}`:'';
   const hasTemplates=(state.profile.workoutTemplates||[]).length>0;
   if(!workout) {
-    return `${coachButton}<section class="empty-card"><div class="empty-graphic">${icon('dumbbell')}</div><h3>No exercises yet</h3><div class="empty-actions"><button class="primary-button" data-action="add-exercise">${icon('plus')} Add exercise</button>${hasTemplates?`<button class="outline-button" data-action="open-templates">${icon('bookmark')} Templates</button>`:''}</div></section>${historyBlock}`;
+    return `${coachButton}${planned}<section class="empty-card"><div class="empty-graphic">${icon('dumbbell')}</div><h3>No exercises yet</h3><div class="empty-actions"><button class="primary-button" data-action="add-exercise">${icon('plus')} Add exercise</button>${hasTemplates?`<button class="outline-button" data-action="open-templates">${icon('bookmark')} Templates</button>`:''}</div></section>${historyBlock}`;
   }
   const isStarted=!!workout.start_ms&&!workout.ended;
   const exerciseCards=(workout.exercises||[]).map((ex,index)=>renderExerciseCard(ex,index,workout)).join('');
@@ -671,7 +672,7 @@ function renderWorkout(log,totals) {
   const allSets=(workout.exercises||[]).reduce((sum,ex)=>sum+ex.sets.length,0);
   const volume=(workout.exercises||[]).reduce((sum,ex)=>sum+ex.sets.reduce((s,set)=>s+n(set.weight)*n(set.reps)*(set.completed?1:0),0),0);
   const breakNow=breakTotalMs(workout);const showBreak=isStarted&&((workout.exercises||[]).some(e=>e.finished)||breakNow>0);
-  return `${coachButton}<section class="session-bar live ${isStarted?'':'idle'}"><div class="sb-head"><span class="session-label">${safe(sessionTitle(workout,completed.length))}</span><div class="session-bar-actions">${isStarted?`<button class="primary-button lime" data-action="finish-session">${icon('stop')} Finish</button>`:''}<button type="button" class="session-more" data-action="session-menu" data-id="${safe(workout.session_id)}" aria-label="Session options">${icon('more')}</button></div></div>
+  return `${coachButton}${planned}<section class="session-bar live ${isStarted?'':'idle'}"><div class="sb-head"><span class="session-label">${safe(sessionTitle(workout,completed.length))}</span><div class="session-bar-actions">${isStarted?`<button class="primary-button lime" data-action="finish-session">${icon('stop')} Finish</button>`:''}<button type="button" class="session-more" data-action="session-menu" data-id="${safe(workout.session_id)}" aria-label="Session options">${icon('more')}</button></div></div>
     ${isStarted?`<div class="sb-clock" data-clock="session" aria-label="Session time">${clockText(Date.now()-n(workout.start_ms))}</div><div class="sb-foot"><span class="sb-sets">${doneSets}/${allSets} sets${volume?` · ${fmt(volume)} kg`:''}</span>${showBreak?`<span class="sb-break ${workout.break_start?'run':''}" title="Total break time">${icon('timer')}<em>Break</em><b data-clock="break">${clockText(breakNow)}</b></span>`:''}</div>`:`<div class="sb-idle"><strong>Ready when you are</strong><span>Tap any exercise to start your session</span></div>`}</section>
     <div class="section-title-row"><h3>Exercises</h3><span class="row-links">${hasTemplates?`<button class="muted-link" data-action="open-templates">${icon('bookmark')} Templates</button>`:''}<button class="muted-link" data-action="add-exercise">${icon('plus')} Add</button></span></div>
     ${exerciseCards}${historyBlock}`;
@@ -1334,7 +1335,7 @@ function openPlayer(index) {
   const pushStatus = pushCapability();
   if(pushStatus==='needs-install' && !sessionStorage.getItem('timelyfit_push_install_hint')){
     sessionStorage.setItem('timelyfit_push_install_hint','1');
-    toast('For iPhone notifications, add Urzaa to your Home Screen, then open it there.');
+    toast('For iPhone notifications, add Urzaa.fit to your Home Screen, then open it there.');
   }
   enablePush().catch(error=>console.info('Push setup was not completed:',error));
   ensureSessionStarted(w);
@@ -1781,7 +1782,7 @@ async function handleAuth(mode) {
     if(result.error)throw result.error;
     if(mode==='signup'&&!result.data.session){toast('Account created. Check your email to confirm, then return here to sign in.');return;}
     // The single auth-state listener performs the cloud pull, avoiding duplicate reads.
-    toast(mode==='signup'?'Account created. Loading your Urzaa workspace…':'Signed in. Loading your Urzaa workspace…');
+    toast(mode==='signup'?'Account created. Loading your Urzaa.fit workspace…':'Signed in. Loading your Urzaa.fit workspace…');
   } catch(error) { toast(error.message||'Authentication failed.',true); }
 }
 async function handleGoogleAuth() {
@@ -1806,7 +1807,7 @@ async function signOut() {
   authUser=null;refreshSyncStatus();render();toast('Signed out. The main app is locked until you sign in again.');
 }
 function openPasswordUpdateModal() {
-  showModal(`${modalHead('ACCOUNT SECURITY','Choose a new password','Use at least 8 characters. This updates the password for your Urzaa account.')}<div class="field"><label for="newAccountPassword">NEW PASSWORD</label><input id="newAccountPassword" type="password" autocomplete="new-password" minlength="8" placeholder="At least 8 characters" /></div><div class="modal-actions"><button class="save lime" data-action="save-new-password">Update password</button></div>`);
+  showModal(`${modalHead('ACCOUNT SECURITY','Choose a new password','Use at least 8 characters. This updates the password for your Urzaa.fit account.')}<div class="field"><label for="newAccountPassword">NEW PASSWORD</label><input id="newAccountPassword" type="password" autocomplete="new-password" minlength="8" placeholder="At least 8 characters" /></div><div class="modal-actions"><button class="save lime" data-action="save-new-password">Update password</button></div>`);
 }
 async function saveNewPassword() {
   const password=$('newAccountPassword')?.value||'';if(password.length<8){toast('Use a password with at least 8 characters.',true);return;}

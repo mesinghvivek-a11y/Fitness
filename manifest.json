@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "Urzaa — Fitness, Food & Water",
-  "short_name": "Urzaa",
+  "name": "Urzaa.fit — Fitness, Food & Water",
+  "short_name": "Urzaa.fit",
   "description": "A local-first daily health tracker.",
   "start_url": "./index.html",
   "scope": "./",
