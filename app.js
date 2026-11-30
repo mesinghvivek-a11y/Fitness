@@ -31,7 +31,6 @@ let exerciseDetailReturnState = null;
 let openExIdx = -1; // only one timeline exercise is expanded at a time
 let recipeIngredients = [];
 let activeRecipeIngredient = null;
-let analyticsPeriod = 'weekly';
 let supabaseClient = null;
 let authUser = null;
 let syncing = false;
@@ -242,7 +241,8 @@ async function scheduleRestPush({ restSeconds, setNumber, exerciseName, endsAt }
 function freshState() {
   return {
     version: 1,
-    selectedDomain: 'diet',
+    selectedDomain: 'workout',
+    analyticsPeriod: 'weekly',
     selectedTab: 'timeline',
     activeDate: toDateKey(new Date()),
     profile: { ...DEFAULT_PROFILE },
@@ -574,7 +574,7 @@ async function initialise() {
   else {
     try { const local=JSON.parse(localStorage.getItem('forma_state_fallback')||'null'); if(local) state={...freshState(),...local,profile:{...DEFAULT_PROFILE,...local.profile}}; } catch(_) {}
   }
-  if(state.selectedTab==='analyze') state.selectedTab='dashboard';
+  normalizeNavigation();
   state.recentFoodIds=Array.isArray(state.recentFoodIds)?state.recentFoodIds:[];
   state.recentExerciseIds=Array.isArray(state.recentExerciseIds)?state.recentExerciseIds:[];
   state.syncMeta={...freshState().syncMeta,...(state.syncMeta||{})};
@@ -594,7 +594,14 @@ async function initialise() {
 function offlineFoodsFallback() { return [{id:'food_101',name:'Soya Chunks (Dry/Raw)',type:'raw_ingredient',serving_unit:'g',default_serving_size:50,macros_per_100g:{calories:345,protein:52,carbs:33,fat:.5,fiber:13},tags:['high-protein']},{id:'food_105',name:'Rice (Dry/Raw)',type:'raw_ingredient',serving_unit:'g',default_serving_size:75,macros_per_100g:{calories:365,protein:7.1,carbs:80,fat:.7,fiber:1.3},tags:['pantry']},{id:'food_125',name:'Besan Chilla (Cooked Estimate) *',type:'standard_estimate',serving_unit:'piece',default_serving_size:1,macros_per_serving:{calories:140,protein:7,carbs:18,fat:4.5,fiber:3},tags:['breakfast','estimate']}]; }
 function offlineExercisesFallback() { return [{id:'ex_101',name:'Barbell Bench Press',category:'Compound',primary_muscle:'Chest',secondary_muscles:['Triceps'],equipment:'Barbell',default_rest_sec:120,met_value:6,tracking_metrics:['weight','reps']},{id:'ex_102',name:'Barbell Back Squat',category:'Compound',primary_muscle:'Legs/Quadriceps',secondary_muscles:['Glutes'],equipment:'Barbell',default_rest_sec:150,met_value:6,tracking_metrics:['weight','reps']}]; }
 
+function normalizeNavigation() {
+  if(!['diet','workout','water'].includes(state.selectedDomain))state.selectedDomain='workout';
+  if(state.selectedTab==='analyze')state.selectedTab='dashboard';
+  if(!['timeline','dashboard'].includes(state.selectedTab))state.selectedTab='timeline';
+  if(!['daily','weekly','monthly'].includes(state.analyticsPeriod))state.analyticsPeriod='weekly';
+}
 function render() {
+  normalizeNavigation();
   if(!authUser||state.syncMeta?.userId!==authUser.id) { updateAuthGate(); return; }
   updateAuthGate();
   document.querySelectorAll('.domain-tab').forEach(btn=>btn.classList.toggle('active',btn.dataset.domain===state.selectedDomain));
@@ -653,7 +660,7 @@ function renderDiet(log,totals) {
     return `<section class="meal-section"><div class="meal-head"><div class="meal-title"><span class="meal-symbol">${icon(meal.icon)}</span>${meal.label}</div><div class="meal-side"><span class="meal-meta">${kcal?fmt(kcal)+' kcal':''}</span><button class="meal-add" data-action="open-food" data-meal="${meal.key}" aria-label="Add to ${meal.label}">${icon('plus')}</button></div></div>${rows?`<div class="meal-items">${rows}</div>`:''}</section>`;
   }).join('');
   const target=targetsFor(state.activeDate), goal=target.calorieTarget+(target.eatBack?totals.burned:0);
-  return `<section class="diet-overview"><div class="diet-energy"><div><div class="eyebrow">Calories logged</div><strong>${fmt(totals.calories)} <small>kcal</small></strong><span>of ${fmt(goal)} kcal target</span></div><div class="diet-meter" style="--p:${pct(totals.calories,goal)}" role="img" aria-label="${fmt(goal>0?totals.calories/goal*100:0)}% of calorie target"><b>${fmt(goal>0?totals.calories/goal*100:0)}%</b></div></div><div class="diet-macros">${[['Protein',totals.protein],['Carbs',totals.carbs],['Fat',totals.fat],['Fibre',totals.fiber]].map(([label,value])=>`<div><span>${label}</span><strong>${fmt(value,1)}<small> g</small></strong></div>`).join('')}</div></section>${meals}`;
+  return `<button class="coach-entry coach-launch diet-coach-launch" data-action="diet-coach-open"><span class="coach-orb" aria-hidden="true">✦</span><span><strong>Urzaa.fit Intelligence</strong><small>Plan your meals</small></span><span class="coach-launch-arrow" aria-hidden="true">›</span></button><section class="diet-overview"><div class="diet-energy"><div><div class="eyebrow">Calories logged</div><strong>${fmt(totals.calories)} <small>kcal</small></strong><span>of ${fmt(goal)} kcal target</span></div><div class="diet-meter" style="--p:${pct(totals.calories,goal)}" role="img" aria-label="${fmt(goal>0?totals.calories/goal*100:0)}% of calorie target"><b>${fmt(goal>0?totals.calories/goal*100:0)}%</b></div></div><div class="diet-macros">${[['Protein',totals.protein],['Carbs',totals.carbs],['Fat',totals.fat],['Fibre',totals.fiber]].map(([label,value])=>`<div><span>${label}</span><strong>${fmt(value,1)}<small> g</small></strong></div>`).join('')}</div></section>${meals}`;
 }
 function renderWorkout(log,totals) {
   const workout=log.workout_log;
@@ -663,9 +670,9 @@ function renderWorkout(log,totals) {
   const coachButton=`<button class="coach-entry coach-launch" data-action="coach-open"><span class="coach-orb" aria-hidden="true">✦</span><span><strong>Urzaa.fit Intelligence</strong><small>Your training, personalised</small></span><span class="coach-launch-arrow" aria-hidden="true">›</span></button>`;
   const planned=coachCalendarTimeline(state.activeDate);
   const historyBlock=history?`<div class="section-title-row"><h3>Completed</h3></div>${history}`:'';
-  const hasTemplates=(state.profile.workoutTemplates||[]).length>0;
-  if(!workout) {
-    return `${coachButton}${planned}<section class="empty-card"><div class="empty-graphic">${icon('dumbbell')}</div><h3>No exercises yet</h3><div class="empty-actions"><button class="primary-button" data-action="add-exercise">${icon('plus')} Add exercise</button>${hasTemplates?`<button class="outline-button" data-action="open-templates">${icon('bookmark')} Templates</button>`:''}</div></section>${historyBlock}`;
+  if(!workout?.exercises?.length&&!workout?.start_ms) {
+    const empty=!planned&&!completed.length?`<section class="empty-card workout-empty"><div class="empty-graphic">${icon('dumbbell')}</div><h3>No exercises yet</h3><p class="section-note">Tap + to add an exercise.</p></section>`:'';
+    return `${coachButton}${planned}${empty}${historyBlock}`;
   }
   const isStarted=!!workout.start_ms&&!workout.ended;
   const exerciseCards=(workout.exercises||[]).map((ex,index)=>renderExerciseCard(ex,index,workout)).join('');
@@ -675,7 +682,7 @@ function renderWorkout(log,totals) {
   const breakNow=breakTotalMs(workout);const showBreak=isStarted&&((workout.exercises||[]).some(e=>e.finished)||breakNow>0);
   return `${coachButton}${planned}<section class="session-bar live ${isStarted?'':'idle'}"><div class="sb-head"><span class="session-label">${safe(sessionTitle(workout,completed.length))}</span><div class="session-bar-actions">${isStarted?`<button class="primary-button lime" data-action="finish-session">${icon('stop')} Finish</button>`:''}<button type="button" class="session-more" data-action="session-menu" data-id="${safe(workout.session_id)}" aria-label="Session options">${icon('more')}</button></div></div>
     ${isStarted?`<div class="sb-clock" data-clock="session" aria-label="Session time">${clockText(Date.now()-n(workout.start_ms))}</div><div class="sb-foot"><span class="sb-sets">${doneSets}/${allSets} sets${volume?` · ${fmt(volume)} kg`:''}</span>${showBreak?`<span class="sb-break ${workout.break_start?'run':''}" title="Total break time">${icon('timer')}<em>Break</em><b data-clock="break">${clockText(breakNow)}</b></span>`:''}</div>`:`<div class="sb-idle"><strong>Ready when you are</strong><span>Tap any exercise to start your session</span></div>`}</section>
-    <div class="section-title-row"><h3>Exercises</h3><span class="row-links">${hasTemplates?`<button class="muted-link" data-action="open-templates">${icon('bookmark')} Templates</button>`:''}<button class="muted-link" data-action="add-exercise">${icon('plus')} Add</button></span></div>
+    <div class="section-title-row"><h3>Exercises</h3></div>
     ${exerciseCards}${historyBlock}`;
 }
 function durationLabel(ms) { const mins=Math.max(0,Math.floor(ms/60000)); return mins>=60?`${Math.floor(mins/60)}h ${mins%60}m`:`${mins} min`; }
@@ -704,19 +711,19 @@ function renderWater(log,totals) {
     <div class="water-log-list">${rows||'<div class="empty-state">No water logged yet.</div>'}</div>`;
 }
 function periodDates() {
-  if(analyticsPeriod==='daily') return [state.activeDate];
-  if(analyticsPeriod==='weekly') { const start=weekStart(state.activeDate);return Array.from({length:7},(_,i)=>shiftDate(start,i)); }
+  if(state.analyticsPeriod==='daily') return [state.activeDate];
+  if(state.analyticsPeriod==='weekly') { const start=weekStart(state.activeDate);return Array.from({length:7},(_,i)=>shiftDate(start,i)); }
   const date=parseDateKey(state.activeDate);const start=new Date(date.getFullYear(),date.getMonth(),1,12);const days=new Date(date.getFullYear(),date.getMonth()+1,0).getDate();return Array.from({length:days},(_,i)=>toDateKey(new Date(start.getFullYear(),start.getMonth(),i+1,12)));
 }
 function logsForPeriod() { return periodDates().map(date=>({date,log:state.logs[date]||null,totals:state.logs[date]?logTotals(state.logs[date]):{calories:0,protein:0,carbs:0,fat:0,fiber:0,water:0,burned:0,net:0}})); }
 function periodLabel() {
-  if(analyticsPeriod==='daily') return parseDateKey(state.activeDate).toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short',year:'numeric'});
-  if(analyticsPeriod==='weekly') { const start=weekStart(state.activeDate),end=shiftDate(start,6);return `${prettyShortDate(start)} – ${prettyShortDate(end)}`; }
+  if(state.analyticsPeriod==='daily') return parseDateKey(state.activeDate).toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short',year:'numeric'});
+  if(state.analyticsPeriod==='weekly') { const start=weekStart(state.activeDate),end=shiftDate(start,6);return `${prettyShortDate(start)} – ${prettyShortDate(end)}`; }
   return parseDateKey(state.activeDate).toLocaleDateString('en-IN',{month:'long',year:'numeric'});
 }
 function shiftAnalyticsPeriod(delta) {
-  if(analyticsPeriod==='daily') state.activeDate=shiftDate(state.activeDate,delta);
-  else if(analyticsPeriod==='weekly') state.activeDate=shiftDate(state.activeDate,delta*7);
+  if(state.analyticsPeriod==='daily') state.activeDate=shiftDate(state.activeDate,delta);
+  else if(state.analyticsPeriod==='weekly') state.activeDate=shiftDate(state.activeDate,delta*7);
   else { const d=parseDateKey(state.activeDate);const day=d.getDate();d.setDate(1);d.setMonth(d.getMonth()+delta);d.setDate(Math.min(day,new Date(d.getFullYear(),d.getMonth()+1,0).getDate()));state.activeDate=toDateKey(d); }
   currentLog();render();persistState();
 }
@@ -732,13 +739,13 @@ function renderDashboardTargets() {
     {label:'Protein',value:values.protein,goal:goals.protein,unit:'g',kind:'protein'},
     {label:'Water',value:values.water,goal:goals.water,unit:'ml',kind:'water'}
   ];
-  return `<section class="target-card"><div class="target-label">${analyticsPeriod==='daily'?'Targets':'Daily average'}</div><div class="progress-stack">${rows.map(row=>`<div class="progress-row"><div class="progress-label">${row.label}</div><div class="progress-track"><div class="progress-fill ${row.kind==='protein'?'protein':row.kind==='water'?'water':''}" style="width:${pct(row.value,row.goal)}%"></div></div><div class="progress-value">${fmt(row.value,row.kind==='water'?0:1)}<span> / ${fmt(row.goal)}${row.unit}</span></div></div>`).join('')}</div><div class="target-foot">${fmt(left)} kcal left${eatBack?` · includes ${fmt(sum.burned/days)} kcal workout burn`:''}</div></section>`;
+  return `<section class="target-card"><div class="target-label">${state.analyticsPeriod==='daily'?'Targets':'Daily average'}</div><div class="progress-stack">${rows.map(row=>`<div class="progress-row"><div class="progress-label">${row.label}</div><div class="progress-track"><div class="progress-fill ${row.kind==='protein'?'protein':row.kind==='water'?'water':''}" style="width:${pct(row.value,row.goal)}%"></div></div><div class="progress-value">${fmt(row.value,row.kind==='water'?0:1)}<span> / ${fmt(row.goal)}${row.unit}</span></div></div>`).join('')}</div><div class="target-foot">${fmt(left)} kcal left${eatBack?` · includes ${fmt(sum.burned/days)} kcal workout burn`:''}</div></section>`;
 }
 function chartBuckets(entries,valueFn,goalFn=()=>0) {
   if(!entries.length)return [];
   const toPoint=(group,label)=>({label,value:round(group.reduce((sum,x)=>sum+n(valueFn(x)),0)/Math.max(1,group.length),1),goal:round(group.reduce((sum,x)=>sum+n(typeof goalFn==='function'?goalFn(x):goalFn),0)/Math.max(1,group.length),1)});
-  if(analyticsPeriod==='daily')return [toPoint(entries,parseDateKey(entries[0].date).toLocaleDateString('en-IN',{day:'numeric',month:'short'}))];
-  if(analyticsPeriod==='weekly')return entries.map(x=>({label:parseDateKey(x.date).toLocaleDateString('en-IN',{weekday:'short'}),value:round(n(valueFn(x)),1),goal:round(n(typeof goalFn==='function'?goalFn(x):goalFn),1)}));
+  if(state.analyticsPeriod==='daily')return [toPoint(entries,parseDateKey(entries[0].date).toLocaleDateString('en-IN',{day:'numeric',month:'short'}))];
+  if(state.analyticsPeriod==='weekly')return entries.map(x=>({label:parseDateKey(x.date).toLocaleDateString('en-IN',{weekday:'short'}),value:round(n(valueFn(x)),1),goal:round(n(typeof goalFn==='function'?goalFn(x):goalFn),1)}));
   const out=[];for(let i=0;i<entries.length;i+=7){const group=entries.slice(i,i+7);const first=parseDateKey(group[0].date).getDate();const last=parseDateKey(group[group.length-1].date).getDate();out.push(toPoint(group,`${first}–${last}`));}return out;
 }
 function aggregateMealLog(entries) {
@@ -754,17 +761,17 @@ function muscleHeatKey(name) {
 function renderWorkoutHeatmap(entries) {
   const rows=['Chest','Back','Shoulders','Arms','Legs','Core','Cardio'];
   let buckets=[];
-  if(analyticsPeriod==='daily')buckets=[{label:parseDateKey(entries[0]?.date||state.activeDate).toLocaleDateString('en-IN',{day:'numeric',month:'short'}),dates:entries.map(x=>x.date)}];
-  else if(analyticsPeriod==='weekly')buckets=entries.map(x=>({label:parseDateKey(x.date).toLocaleDateString('en-IN',{weekday:'narrow'}),dates:[x.date]}));
+  if(state.analyticsPeriod==='daily')buckets=[{label:parseDateKey(entries[0]?.date||state.activeDate).toLocaleDateString('en-IN',{day:'numeric',month:'short'}),dates:entries.map(x=>x.date)}];
+  else if(state.analyticsPeriod==='weekly')buckets=entries.map(x=>({label:parseDateKey(x.date).toLocaleDateString('en-IN',{weekday:'narrow'}),dates:[x.date]}));
   else {for(let i=0;i<entries.length;i+=7){const group=entries.slice(i,i+7);buckets.push({label:`W${buckets.length+1}`,dates:group.map(x=>x.date)});}}
   const grid={};let any=false;for(const row of rows){grid[row]={};for(let i=0;i<buckets.length;i++){let count=0;for(const entry of entries.filter(x=>buckets[i].dates.includes(x.date))){if(!entry.log)continue;for(const session of workoutSessions(entry.log))for(const ex of session.exercises||[]){if(muscleHeatKey(ex.primary_muscle)!==row)continue;count+=(ex.sets||[]).filter(set=>set.completed).length;}}grid[row][i]=count;if(count)any=true;}}
   if(!any)return '<div class="empty-chart">Complete sets to see the heatmap.</div>';
   return `<div class="heatmap-wrap"><div class="heatmap-grid" style="--heat-cols:${buckets.length}"><div class="heatmap-corner"></div>${buckets.map(b=>`<div class="heatmap-day">${safe(b.label)}</div>`).join('')}${rows.map(row=>`<div class="heatmap-muscle">${row}</div>${buckets.map((_,i)=>{const v=grid[row][i];const opacity=v?Math.min(.95,.18+v*.12):.06;return `<div class="heatmap-cell" title="${row}: ${v} completed sets" style="--heat-alpha:${opacity}">${v||''}</div>`;}).join('')}`).join('')}</div><div class="heatmap-caption">Completed sets by body part · dates grouped by week in monthly view</div></div>`;
 }
 function renderAnalytics() {
-  const periods=`<div class="period-toggle" role="tablist" aria-label="Dashboard range">${[['daily','Daily'],['weekly','Weekly'],['monthly','Monthly']].map(([key,label])=>`<button class="${analyticsPeriod===key?'active':''}" data-action="set-period" data-value="${key}">${label}</button>`).join('')}</div>`;
+  const periods=`<div class="period-toggle" role="tablist" aria-label="Dashboard range">${[['daily','Daily'],['weekly','Weekly'],['monthly','Monthly']].map(([key,label])=>`<button class="${state.analyticsPeriod===key?'active':''}" data-action="set-period" data-value="${key}">${label}</button>`).join('')}</div>`;
   const content=state.selectedDomain==='diet'?renderDietAnalytics():state.selectedDomain==='workout'?renderWorkoutAnalytics():renderWaterAnalytics();
-  return `<div class="period-bar">${periods}<div class="period-range"><button class="period-arrow" data-action="previous-period" aria-label="Previous ${analyticsPeriod} range">${icon('chevron-left')}</button><div class="period-range-copy"><strong>${safe(periodLabel())}</strong></div><button class="period-arrow" data-action="next-period" aria-label="Next ${analyticsPeriod} range">${icon('chevron-right')}</button></div></div>${renderDashboardTargets()}<div class="analytics-heading"><h3>Insights</h3><small>Swipe to explore</small></div><div class="analytics-deck" tabindex="0" aria-label="Analytics cards, scroll horizontally">${content}</div>`;
+  return `<div class="period-bar">${periods}<div class="period-range"><button class="period-arrow" data-action="previous-period" aria-label="Previous ${state.analyticsPeriod} range">${icon('chevron-left')}</button><div class="period-range-copy"><strong>${safe(periodLabel())}</strong></div><button class="period-arrow" data-action="next-period" aria-label="Next ${state.analyticsPeriod} range">${icon('chevron-right')}</button></div></div>${renderDashboardTargets()}<div class="analytics-heading"><h3>Insights</h3><small>Swipe left / right for dates</small></div><div class="analytics-deck" aria-label="Analytics cards">${content}</div>`;
 }
 function renderDietAnalytics() {
   const periods=logsForPeriod();const calGoal=periodGoal('calorieTarget',periods),protGoal=periodGoal('proteinTarget',periods);const eatBackAny=periods.some(x=>targetsFor(x.date).eatBack); const totals=periods.reduce((s,x)=>({calories:s.calories+x.totals.calories,protein:s.protein+x.totals.protein,carbs:s.carbs+x.totals.carbs,fat:s.fat+x.totals.fat,fiber:s.fiber+x.totals.fiber,burned:s.burned+x.totals.burned}),{calories:0,protein:0,carbs:0,fat:0,fiber:0,burned:0});
@@ -772,8 +779,8 @@ function renderDietAnalytics() {
   const target=calGoal+(eatBackAny?avg.burned:0);
   const macroRing=(name,val,goal,color)=>`<div class="macro-ring-card"><div class="ring" style="background:conic-gradient(${color} ${pct(val,goal)}%,var(--track) ${pct(val,goal)}% 100%)"><strong>${fmt(val)}g</strong></div><div class="macro-name">${name}</div><div class="macro-small">${fmt(val/Math.max(1,goal)*100)}%</div></div>`;
   const bars=chartBuckets(periods,x=>x.totals.calories,x=>{const tt=targetsFor(x.date);return tt.calorieTarget+(tt.eatBack?x.totals.burned:0);});
-  const insights=dietInsight(analyticsPeriod==='daily'?d:avg,target);
-  const daily=analyticsPeriod==='daily';
+  const insights=dietInsight(state.analyticsPeriod==='daily'?d:avg,target);
+  const daily=state.analyticsPeriod==='daily';
   return `<div class="analysis-card"><div class="analysis-card-head"><div class="analysis-card-title">Calories</div></div><div class="analysis-number-row"><div class="analysis-number">${fmt(totals.calories)}</div><div class="analysis-unit">kcal logged</div></div>${renderBarChart(bars,'orange')}<div class="chart-legend"><div class="legend-item"><span class="legend-dot orange"></span>Eaten</div><div class="legend-item"><span class="legend-dot" style="background:var(--goal)"></span>Goal ${fmt(calGoal)} kcal</div></div></div>
     <div class="analysis-card"><div class="analysis-card-head"><div class="analysis-card-title">Macros</div><span class="card-badge">${daily?'Day total':'Daily average'}</span></div><div class="macro-rings">${macroRing('Protein',daily?d.protein:avg.protein,protGoal,'var(--c1)')}${macroRing('Carbs',daily?d.carbs:avg.carbs,Math.round(calGoal*.45/4),'var(--c2)')}${macroRing('Fat',daily?d.fat:avg.fat,Math.round(calGoal*.30/9),'var(--c3)')}</div></div>
     <div class="analysis-card"><div class="analysis-card-head"><div class="analysis-card-title">Meals</div></div>${renderMealDonut(aggregateMealLog(periods))}</div>
@@ -834,6 +841,7 @@ function showModal(html,size='') { $('modalRoot').innerHTML=`<div class="modal-b
 function closeModal() {
   if(playerIdx>=0){leavePlayer();render();}
   if(typeof genCleanup==='function')genCleanup();
+  if(typeof coachCancelScan==='function')coachCancelScan();
   stopScanner();$('modalRoot').innerHTML=''; activeFoodSelection=null; editFoodEntryId=null; activeRecipeIngredient=null; foodMenuEntryId=null; sessionMenuId=null; editSessionId=null;
   const returnState=exerciseDetailReturnState; exerciseDetailReturnState=null;
   if(returnState){
@@ -1289,7 +1297,8 @@ function saveTemplate() {
 }
 function openTemplates() {
   const list=state.profile.workoutTemplates||[];
-  setSheetContent(`${sheetHead('Templates')}${list.length?`<div class="pick-list">${list.map(t=>`<div class="template-row"><button type="button" class="template-main" data-action="template-use" data-id="${safe(t.id)}"><strong>${safe(t.name)}</strong><span>${t.exercises.length} exercise${t.exercises.length===1?'':'s'} · ${safe(t.exercises.slice(0,3).map(e=>e.name).join(', '))}</span></button><button type="button" class="mini-icon" data-action="template-delete" data-id="${safe(t.id)}" aria-label="Delete template ${safe(t.name)}">${icon('trash')}</button></div>`).join('')}</div><div class="pick-hint">Tap a template to add its exercises to this day's session.</div>`:'<div class="pick-hint">No templates yet. Open a session menu and choose Save as template.</div>'}`,'tall');
+  if(typeof genCleanup==='function')genCleanup();
+  showModal(`${sheetHead('Templates')}<button class="muted-link template-back" data-action="add-exercise">‹ Back to exercise picker</button>${list.length?`<div class="pick-list">${list.map(t=>`<div class="template-row"><button type="button" class="template-main" data-action="template-use" data-id="${safe(t.id)}"><strong>${safe(t.name)}</strong><span>${t.exercises.length} exercise${t.exercises.length===1?'':'s'} · ${safe(t.exercises.slice(0,3).map(e=>e.name).join(', '))}</span></button><button type="button" class="mini-icon" data-action="template-delete" data-id="${safe(t.id)}" aria-label="Delete template ${safe(t.name)}">${icon('trash')}</button></div>`).join('')}</div><div class="pick-hint">Tap a template to add its exercises to this day's session.</div>`:'<div class="pick-hint">No templates yet. Open a session menu and choose Save as template.</div>'}`,'tall');
 }
 function useTemplate(id) {
   const t=(state.profile.workoutTemplates||[]).find(x=>x.id===id);if(!t)return;
@@ -1616,7 +1625,7 @@ async function initialiseSupabase() {
     const {data,error}=await client.auth.getSession();if(error)throw error;
     supabaseClient=client;authUser=data.session?.user||null;
     supabaseClient.auth.onAuthStateChange((event,session)=>{
-      const previousAuthId=authUser?.id;authUser=session?.user||null;if(previousAuthId!==authUser?.id){coachChatResume=null;exerciseDetailReturnState=null;if(document.querySelector('#modalRoot .modal-sheet'))closeModal();updateAuthGate();}refreshSyncStatus();
+      const previousAuthId=authUser?.id;authUser=session?.user||null;if(previousAuthId!==authUser?.id){coachChatResume=null;dietCoachReset();exerciseDetailReturnState=null;if(document.querySelector('#modalRoot .modal-sheet'))closeModal();updateAuthGate();}refreshSyncStatus();
       if(event==='SIGNED_IN')setTimeout(()=>loadCloudData().catch(err=>{console.error(err);render();toast('Signed in, but cloud download failed. Local tracking remains available.',true);}),0);
       if(event==='PASSWORD_RECOVERY')setTimeout(()=>{render();openPasswordUpdateModal();},0);
       if(event==='SIGNED_OUT')render();
@@ -1797,7 +1806,7 @@ async function handlePasswordReset() {
 }
 async function signOut() {
   if(!supabaseClient)return;const {error}=await supabaseClient.auth.signOut();if(error){toast(error.message,true);return;}
-  authUser=null;coachChatResume=null;refreshSyncStatus();render();toast('Signed out. The main app is locked until you sign in again.');
+  authUser=null;coachChatResume=null;dietCoachReset();refreshSyncStatus();render();toast('Signed out. The main app is locked until you sign in again.');
 }
 function openPasswordUpdateModal() {
   showModal(`${modalHead('ACCOUNT SECURITY','Choose a new password','Use at least 8 characters. This updates the password for your Urzaa.fit account.')}<div class="field"><label for="newAccountPassword">NEW PASSWORD</label><input id="newAccountPassword" type="password" autocomplete="new-password" minlength="8" placeholder="At least 8 characters" /></div><div class="modal-actions"><button class="save lime" data-action="save-new-password">Update password</button></div>`);
@@ -1824,6 +1833,7 @@ document.addEventListener('click', async (event)=>{
   if(!action.startsWith('auth-')&&action!=='save-new-password'&&(!authUser||state.syncMeta?.userId!==authUser.id))return;
   if(action.startsWith('profile-setup-')){profileSetupAction(action);return;}
   if(action.startsWith('coach-')){coachAction(action,button);return;}
+  if(action.startsWith('diet-coach-')){dietCoachAction(action,button);return;}
   switch(action){
     case 'domain': switchDomain(button.dataset.value);break;
     case 'tab': openExIdx=-1;state.selectedTab=button.dataset.tab;expandedSessions.clear();render();persistState();break;
@@ -1909,7 +1919,7 @@ document.addEventListener('click', async (event)=>{
     case 'auth-signout': await signOut();break;
     case 'sync-now': await syncNow();break;
     case 'export-data': exportData();break;
-    case 'set-period': analyticsPeriod=button.dataset.value;render();break;
+    case 'set-period': if(['daily','weekly','monthly'].includes(button.dataset.value)){state.analyticsPeriod=button.dataset.value;render();persistState();}break;
   }
 });
 
@@ -1983,9 +1993,8 @@ function goToToday() {
   if(state.activeDate===today)return;
   openExIdx=-1;state.activeDate=today;expandedSessions.clear();expandedWaterLog=false;currentLog();render();persistState();
 }
-// Reopening the app (or returning to it from another app) lands on today. A dialog that is open is never pulled away.
-document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible'&&!modalIsOpen())goToToday(); });
-window.addEventListener('pageshow',event=>{ if(event.persisted&&!modalIsOpen())goToToday(); });
+// Fresh launches land on today; switching away and back preserves the selected range.
+// Keep the selected range when returning from another app. Midnight handling below is unchanged.
 // Midnight while the app stays open: if you were on today, you move to the new today.
 setInterval(()=>{
   const now=toDateKey(new Date());if(now===lastTodayKey)return;
@@ -1993,7 +2002,7 @@ setInterval(()=>{
   if(wasToday&&!modalIsOpen())goToToday();else render();
 },30000);
 
-/* ---------- swipe left/right to move Diet ⇄ Workout ⇄ Water ---------- */
+/* ---------- swipe left/right to move through dates / dashboard ranges ---------- */
 const DOMAIN_ORDER=['diet','workout','water'];
 function switchDomain(value,direction) {
   if(!DOMAIN_ORDER.includes(value)||value===state.selectedDomain)return;
@@ -2002,19 +2011,26 @@ function switchDomain(value,direction) {
   const host=$('mainContent');
   if(host){host.classList.remove('slide-next','slide-prev');void host.offsetWidth;host.classList.add(dir>0?'slide-next':'slide-prev');}
 }
-function enableDomainSwipe() {
+function navigateRange(delta) {
+  if(delta!==1&&delta!==-1)return;
+  openExIdx=-1;expandedSessions.clear();expandedWaterLog=false;
+  if(state.selectedTab==='dashboard'){shiftAnalyticsPeriod(delta);return;}
+  state.activeDate=shiftDate(state.activeDate,delta);currentLog();render();persistState();
+}
+function enableRangeSwipe() {
   // Gestures that start on a control that scrolls sideways, a field or the camera view are left alone.
-  const IGNORE='input,textarea,select,[contenteditable],.date-options,.chip-row,.meal-chips,.g-row,.scan-view,.analytics-deck,[data-no-swipe]';
+  const IGNORE='input,textarea,select,button,a,[contenteditable],.date-options,.chip-row,.meal-chips,.g-row,.scan-view,.heat-stage,.heatmap-wrap,.coach-week,.coach-replies,[data-no-swipe]';
   let x0=0,y0=0,t0=0,axis=null,live=false;
   document.addEventListener('touchstart',event=>{
     live=false;axis=null;
     const shell=$('appShell');
     if(event.touches.length!==1||!shell||shell.classList.contains('hidden')||modalIsOpen())return;
-    if(event.target.closest&&event.target.closest(IGNORE))return;
+    if(event.target.closest&&(event.target.closest(IGNORE)||!event.target.closest('#mainContent')))return;
     const touch=event.touches[0];x0=touch.clientX;y0=touch.clientY;t0=Date.now();live=true;
   },{passive:true});
   document.addEventListener('touchmove',event=>{
     if(!live)return;
+    if(event.touches.length!==1){live=false;return;}
     const touch=event.touches[0],dx=touch.clientX-x0,dy=touch.clientY-y0;
     if(!axis){if(Math.abs(dx)>10&&Math.abs(dx)>Math.abs(dy)*1.3)axis='x';else if(Math.abs(dy)>10)axis='y';}
     // a sideways drag never pans the page itself, so the screen stays fixed
@@ -2025,14 +2041,13 @@ function enableDomainSwipe() {
     if(axis!=='x')return;
     const touch=event.changedTouches[0],dx=touch.clientX-x0,dy=touch.clientY-y0;
     if(Math.abs(dx)<60||Math.abs(dx)<Math.abs(dy)*1.5||Date.now()-t0>900)return;
-    const next=DOMAIN_ORDER[DOMAIN_ORDER.indexOf(state.selectedDomain)+(dx<0?1:-1)];
-    if(next)switchDomain(next,dx<0?1:-1);   // finger moves left = next tab, right = previous tab
+    navigateRange(dx<0?1:-1);
   },{passive:true});
   document.addEventListener('touchcancel',()=>{live=false;axis=null;},{passive:true});
 }
-enableDomainSwipe();
+enableRangeSwipe();
 
 initialise();
 
-document.addEventListener('keydown',(event)=>{ if(event.key==='Enter'&&event.target.id==='manualBarcode'){event.preventDefault();lookupBarcode(event.target.value);} });
+document.addEventListener('keydown',(event)=>{ if(event.key==='Enter'&&event.target.id==='manualBarcode'){event.preventDefault();lookupBarcode(event.target.value);} if(event.key==='Enter'&&event.target.id==='coachComposer'){event.preventDefault();coachTypedMinutes();} });
 applyTheme();
