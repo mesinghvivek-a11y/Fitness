@@ -595,7 +595,7 @@ function offlineFoodsFallback() { return [{id:'food_101',name:'Soya Chunks (Dry/
 function offlineExercisesFallback() { return [{id:'ex_101',name:'Barbell Bench Press',category:'Compound',primary_muscle:'Chest',secondary_muscles:['Triceps'],equipment:'Barbell',default_rest_sec:120,met_value:6,tracking_metrics:['weight','reps']},{id:'ex_102',name:'Barbell Back Squat',category:'Compound',primary_muscle:'Legs/Quadriceps',secondary_muscles:['Glutes'],equipment:'Barbell',default_rest_sec:150,met_value:6,tracking_metrics:['weight','reps']}]; }
 
 function render() {
-  if(!authUser) { updateAuthGate(); return; }
+  if(!authUser||state.syncMeta?.userId!==authUser.id) { updateAuthGate(); return; }
   updateAuthGate();
   document.querySelectorAll('.domain-tab').forEach(btn=>btn.classList.toggle('active',btn.dataset.domain===state.selectedDomain));
   document.querySelectorAll('.bottom-tab').forEach(btn=>btn.classList.toggle('active',btn.dataset.tab===state.selectedTab));
@@ -1589,7 +1589,7 @@ function saveSettings() {
   const height=optNum('profileHeight'),age=optNum('profileAge');
   const next={...p,name:String($('profileName')?.value||'').trim().slice(0,40),heightCm:height,age,weightKg:optNum('profileWeight'),calorieTarget:Math.round(n($('targetCalories')?.value)),proteinTarget:Math.round(n($('targetProtein')?.value)),waterTarget:Math.round(n($('targetWater')?.value)),eatBack:!!$('eatBackToggle')?.checked,gender:($('profileGender')?.value||null)};
   if((next.weightKg!==null&&(!Number.isFinite(next.weightKg)||next.weightKg<20||next.weightKg>350))||next.calorieTarget<500||next.proteinTarget<1||next.waterTarget<250){toast('Check the target values and try again.',true);return;}
-  if((height!==null&&(Number.isNaN(height)||height<80||height>260))||(age!==null&&(Number.isNaN(age)||age<5||age>120))){toast('Check your height and age and try again.',true);return;}
+  if((height!==null&&(Number.isNaN(height)||height<80||height>260))||(age!==null&&(!Number.isInteger(age)||age<5||age>120))){toast('Check your height and age and try again.',true);return;}
   const prev=targetsFor(today);
   const changed=prev.calorieTarget!==next.calorieTarget||prev.proteinTarget!==next.proteinTarget||prev.waterTarget!==next.waterTarget||prev.eatBack!==next.eatBack;
   if(changed){
@@ -1616,7 +1616,7 @@ async function initialiseSupabase() {
     const {data,error}=await client.auth.getSession();if(error)throw error;
     supabaseClient=client;authUser=data.session?.user||null;
     supabaseClient.auth.onAuthStateChange((event,session)=>{
-      const previousAuthId=authUser?.id;authUser=session?.user||null;if(previousAuthId&&previousAuthId!==authUser?.id){coachChatResume=null;if(document.querySelector('.coach-panel'))closeModal();}refreshSyncStatus();
+      const previousAuthId=authUser?.id;authUser=session?.user||null;if(previousAuthId!==authUser?.id){coachChatResume=null;exerciseDetailReturnState=null;if(document.querySelector('#modalRoot .modal-sheet'))closeModal();updateAuthGate();}refreshSyncStatus();
       if(event==='SIGNED_IN')setTimeout(()=>loadCloudData().catch(err=>{console.error(err);render();toast('Signed in, but cloud download failed. Local tracking remains available.',true);}),0);
       if(event==='PASSWORD_RECOVERY')setTimeout(()=>{render();openPasswordUpdateModal();},0);
       if(event==='SIGNED_OUT')render();
@@ -1661,9 +1661,11 @@ async function loadCloudData() {
     let restored=null;
     try{const cached=await idbRequest('kv','get',`app_state_user_${userId}`);restored=cached?.value||null;}catch(_){}
     if(!restored){try{restored=JSON.parse(localStorage.getItem(`forma_state_user_${userId}`)||'null');}catch(_) {}}
+    if(authUser?.id!==userId)return;
     const date=state.activeDate;
     state=restored?{...freshState(),...restored,profile:{...DEFAULT_PROFILE,...restored.profile}}:{...freshState(),activeDate:date};
   }
+  if(authUser?.id!==userId)return;
   if(state.syncMeta.userId!==userId){state.syncMeta={...freshState().syncMeta,userId,hasCompletedSync:false,hasCompletedPull:false,lastCloudPullAt:null};}
   const meta=state.syncMeta;
   // Only fetch the full timeline the first time this browser loads an account.
@@ -1718,49 +1720,39 @@ async function loadCloudData() {
 }
 async function syncNow() {
   if(!supabaseClient||!authUser){toast('Configure Supabase and sign in before syncing.',true);return;}
+  if(state.syncMeta?.userId!==authUser.id||!state.syncMeta.hasCompletedPull){toast('Wait for account data to load before syncing.',true);return;}
   if(syncing)return;
+  const owner=authUser.id,meta=state.syncMeta,localState=state;
+  const guard=()=>{if(authUser?.id!==owner||state!==localState||state.syncMeta!==meta)throw Error('Account changed during sync.');};
+  const clone=value=>JSON.parse(JSON.stringify(value));
+  const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
   syncing=true;setSyncStatus('Syncing…');
   try {
-    clearTimeout(saveTimer);await (saveQueue=saveQueue.then(persistState));
-    const meta=state.syncMeta;
-    // Send only date logs explicitly marked dirty. The initial cloud pull identifies local-only dates,
-    // so first sync does not need to rewrite every date already stored in Supabase.
-    const selectedLogs=(meta.dirtyDates||[]).map(date=>state.logs[date]).filter(Boolean);
+    clearTimeout(saveTimer);await (saveQueue=saveQueue.then(persistState));guard();
+    // Snapshot data before awaiting network writes. Never clear a revision made during an upload.
+    const selectedLogs=clone((meta.dirtyDates||[]).map(date=>state.logs[date]).filter(Boolean));
+    const shouldSyncProfile=!!meta.pendingProfile,profileSnapshot=clone(state.profile),profileRevision=state.profileUpdatedAt;
+    const foodIds=[...(meta.dirtyFoodIds||[])],selectedFoods=clone(state.customFoods.filter(f=>foodIds.includes(f.id)));
     const now=new Date().toISOString();
-    const logRows=selectedLogs.map(log=>{
-      // date and updated_at already live in typed SQL columns; omit duplicate copies from JSONB.
-      const content={...log};delete content.date;delete content.updated_at;
-      return {user_id:authUser.id,date:log.date,content,updated_at:log.updated_at||now};
-    });
-    for(let i=0;i<logRows.length;i+=50){
-      const {data,error}=await supabaseClient.from('daily_logs').upsert(logRows.slice(i,i+50),{onConflict:'user_id,date'}).select('date,updated_at');
-      if(error)throw error;
-      for(const row of data||[])if(state.logs[row.date])state.logs[row.date].updated_at=row.updated_at;
-    }
-    const shouldSyncProfile=!!meta.pendingProfile;
-    if(shouldSyncProfile){
-      const {data,error}=await supabaseClient.from('user_profiles').upsert({id:authUser.id,profile:state.profile,updated_at:now},{onConflict:'id'}).select('updated_at').single();
-      if(error)throw error;state.profileUpdatedAt=data?.updated_at||now;
-    }
-    const foodIds=(meta.dirtyFoodIds||[]);
-    const selectedFoods=state.customFoods.filter(f=>foodIds.includes(f.id));const foodRows=selectedFoods.map(food=>{
-      const data={...food};delete data.id;delete data.updated_at;delete data.created_at;
-      return {user_id:authUser.id,id:food.id,data,updated_at:food.updated_at||food.created_at||now};
-    });
-    for(let i=0;i<foodRows.length;i+=50){
-      const {data,error}=await supabaseClient.from('user_custom_foods').upsert(foodRows.slice(i,i+50),{onConflict:'user_id,id'}).select('id,updated_at');
-      if(error)throw error;
-      for(const row of data||[]){const food=state.customFoods.find(item=>item.id===row.id);if(food)food.updated_at=row.updated_at;}
-    }
-    const sentDates=new Set(selectedLogs.map(log=>log.date));meta.dirtyDates=(meta.dirtyDates||[]).filter(date=>!sentDates.has(date));meta.dirtyFoodIds=(meta.dirtyFoodIds||[]).filter(id=>!foodIds.includes(id));if(shouldSyncProfile)meta.pendingProfile=false;
-    meta.hasCompletedSync=true;meta.userId=authUser.id;meta.lastSyncedAt=now;meta.hasCompletedPull=true;
-    await persistState();render();refreshSyncStatus();toast(`Sync complete · ${logRows.length} date logs, ${foodRows.length} recipes.`);
-  } catch(error) { console.error('Supabase sync failed:',error);setSyncStatus('Sync failed · changes kept locally',true);toast(error.message||'Sync failed. Your local data is safe.',true); }
+    const logRows=selectedLogs.map(log=>{const content={...log};delete content.date;delete content.updated_at;return {user_id:owner,date:log.date,content,updated_at:log.updated_at||now};});
+    const foodRows=selectedFoods.map(food=>{const data={...food};delete data.id;delete data.updated_at;delete data.created_at;return {user_id:owner,id:food.id,data,updated_at:food.updated_at||food.created_at||now};});
+    const logAcks=new Map(),foodAcks=new Map();let profileAck=null;
+    for(let i=0;i<logRows.length;i+=50){guard();const {data,error}=await supabaseClient.from('daily_logs').upsert(logRows.slice(i,i+50),{onConflict:'user_id,date'}).select('date,updated_at');guard();if(error)throw error;for(const row of data||[])logAcks.set(row.date,row.updated_at);}
+    if(shouldSyncProfile){guard();const {data,error}=await supabaseClient.from('user_profiles').upsert({id:owner,profile:profileSnapshot,updated_at:now},{onConflict:'id'}).select('updated_at').single();guard();if(error)throw error;profileAck=data?.updated_at||now;}
+    for(let i=0;i<foodRows.length;i+=50){guard();const {data,error}=await supabaseClient.from('user_custom_foods').upsert(foodRows.slice(i,i+50),{onConflict:'user_id,id'}).select('id,updated_at');guard();if(error)throw error;for(const row of data||[])foodAcks.set(row.id,row.updated_at);}
+    guard();
+    // Clear only acknowledged unchanged snapshots; retain later local edits as pending.
+    for(const log of selectedLogs){if(logAcks.has(log.date)&&same(state.logs[log.date],log)){state.logs[log.date].updated_at=logAcks.get(log.date);meta.dirtyDates=(meta.dirtyDates||[]).filter(d=>d!==log.date);}}
+    for(const food of selectedFoods){const live=state.customFoods.find(f=>f.id===food.id);if(foodAcks.has(food.id)&&same(live,food)){live.updated_at=foodAcks.get(food.id);meta.dirtyFoodIds=(meta.dirtyFoodIds||[]).filter(id=>id!==food.id);}}
+    if(profileAck&&state.profileUpdatedAt===profileRevision&&same(state.profile,profileSnapshot)){state.profileUpdatedAt=profileAck;meta.pendingProfile=false;}
+    meta.hasCompletedSync=true;meta.lastSyncedAt=now;meta.hasCompletedPull=true;
+    await persistState();guard();render();refreshSyncStatus();toast(pendingSyncCount()?'Sync complete · newer changes still pending.':`Sync complete · ${logRows.length} date logs, ${foodRows.length} recipes.`);
+  } catch(error) { console.error('Supabase sync failed:',error);if(authUser?.id===owner&&state===localState){setSyncStatus('Sync failed · changes kept locally',true);toast(error.message||'Sync failed. Your local data is safe.',true);} }
   finally { syncing=false;refreshSyncStatus(); }
 }
 function updateAuthGate() {
   const gate=$('authGate'),shell=$('appShell');if(!gate||!shell)return;
-  if(authUser){gate.classList.add('hidden');shell.classList.remove('hidden');return;}
+  if(authUser&&state.syncMeta?.userId===authUser.id){gate.classList.add('hidden');shell.classList.remove('hidden');return;}
   gate.classList.remove('hidden');shell.classList.add('hidden');
   const configured=supabaseConfigured()&&!!window.supabase?.createClient;
   const notice=$('authSetupNotice');
@@ -1817,7 +1809,7 @@ async function saveNewPassword() {
 }
 function exportData() {
   const output={exported_at:new Date().toISOString(),schema_version:1,user_profile:state.profile,daily_logs:Object.values(state.logs).map(log=>{const totals=logTotals(log);return {user_id:'local_user',date:log.date,daily_totals:{net_calories:round(totals.net),protein_g:round(totals.protein,2),carbs_g:round(totals.carbs,2),fat_g:round(totals.fat,2),water_ml:Math.round(totals.water),calories_burned:Math.round(totals.burned)},diet_log:log.diet_log,workout_log:log.workout_log,workout_history:log.workout_history,water_log:log.water_log};}),user_custom_foods:state.customFoods};
-  const blob=new Blob([JSON.stringify(output,null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=`timely-fit-export-${toDateKey(new Date())}.json`;document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);toast('Export prepared.');
+  const blob=new Blob([JSON.stringify(output,null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=`Urzaa.fit-export-${toDateKey(new Date())}.json`;document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);toast('Export prepared.');
 }
 
 // Event delegation
@@ -1829,6 +1821,7 @@ document.addEventListener('click', async (event)=>{
   if(action==='backdrop-close'){closeModal();return;}
   if(action==='close-modal'){closeModal();return;}
   event.preventDefault();
+  if(!action.startsWith('auth-')&&action!=='save-new-password'&&(!authUser||state.syncMeta?.userId!==authUser.id))return;
   if(action.startsWith('profile-setup-')){profileSetupAction(action);return;}
   if(action.startsWith('coach-')){coachAction(action,button);return;}
   switch(action){
