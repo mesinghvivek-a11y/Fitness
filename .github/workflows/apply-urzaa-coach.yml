@@ -1,4 +1,4 @@
-name: Apply Urzaa Coach v4.5 patch
+name: Apply Urzaa Coach v4.6 patch
 
 on:
   workflow_dispatch:
@@ -6,7 +6,7 @@ on:
       target_branch:
         description: 'Branch containing the ZIP (not main or master)'
         required: true
-        default: 'urzaa-coach-v4.5'
+        default: 'urzaa-coach-v4.6'
         type: string
 
 permissions:
@@ -42,12 +42,12 @@ jobs:
         run: |
           python3 - <<'PY'
           import zipfile, pathlib, stat
-          archive = pathlib.Path('Urzaa-Coach-v4.5-patch.zip')
-          expected = {'package.json', 'tests/coach-v4-calendar-check.js', 'tests/coach-v4-sync-check.js', 'coach.js', 'tests/coach-flow-check.js', 'app.js', 'COACH-V4.5-RELEASE.md', 'tests/coach-v4-stability-check.js', 'sw.js', 'tests/coach-check.js', 'program-engine.js'}
+          archive = pathlib.Path('Urzaa-Coach-v4.6-patch.zip')
+          expected = {'app.js', 'coach.js', 'sw.js', 'tests/coach-v4.6-check.js', 'tests/coach-v4-final-ui-check.js', 'styles.css', 'diet-coach.js', 'exercise-generator.js', 'package.json', 'program-engine.js', 'index.html', 'COACH-V4.6-RELEASE.md'}
           assert archive.is_file(), f'Expected {archive.name} in branch root. ZIP files found: {[p.name for p in pathlib.Path.cwd().glob("*.zip")]}'
           import json
           assert pathlib.Path('exercises.json').is_file() and pathlib.Path('tests/coach-v4-check.js').is_file(), 'Target branch must contain Coach v4'
-          assert json.loads(pathlib.Path('package.json').read_text())['version'] in ('5.14.4','5.14.5'), 'Target must be Coach v4.4 or v4.5'
+          assert json.loads(pathlib.Path('package.json').read_text())['version'] in ('5.14.5','5.14.6'), 'Target must be Coach v4.5 or v4.6'
           with zipfile.ZipFile(archive) as z:
               entries = z.infolist()
               assert len(entries) == len(expected) and {i.filename for i in entries} == expected, 'Unexpected archive contents'
@@ -67,7 +67,7 @@ jobs:
       - name: Validate JavaScript and run Coach tests
         run: |
           set -euo pipefail
-          for file in app.js coach.js program-engine.js profile-onboarding.js sw.js; do node --check "$file"; done
+          for file in app.js coach.js diet-coach.js program-engine.js exercise-generator.js profile-onboarding.js sw.js; do node --check "$file"; done
           for test in tests/coach*check.js; do node "$test"; done
           node tests/catalogue-check.js
           node tests/catalog-audit.mjs
@@ -82,10 +82,10 @@ jobs:
           set -euo pipefail
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add -- app.js coach.js program-engine.js package.json sw.js COACH-V4.5-RELEASE.md tests/coach-check.js tests/coach-flow-check.js tests/coach-v4-calendar-check.js tests/coach-v4-stability-check.js tests/coach-v4-sync-check.js
+          git add -- app.js coach.js diet-coach.js exercise-generator.js program-engine.js styles.css index.html sw.js package.json tests/coach-v4-final-ui-check.js tests/coach-v4.6-check.js COACH-V4.6-RELEASE.md
           if git diff --cached --quiet; then
             echo 'Patch already applied; no changes to commit.'
           else
-            git commit -m 'Apply Urzaa Coach v4.5 patch (5.14.5)'
+            git commit -m 'Apply Urzaa Coach v4.6 patch (5.14.6)'
             git push origin "HEAD:refs/heads/$TARGET_BRANCH"
           fi
